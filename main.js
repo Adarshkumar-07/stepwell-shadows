@@ -128,6 +128,12 @@ function throwStone(){
 function pause(){if(mode==='play')screen('pause');else if(mode==='pause')screen('play')}
 $('#pause').onclick=pause
 addEventListener('blur',()=>{if(mode==='play')pause()})
+// Mobile browsers can suspend animation frames without sending a blur.
+// Drop elapsed background time, including during narrated sequences.
+document.addEventListener('visibilitychange',()=>{
+  last=performance.now()
+  if(document.hidden&&mode==='play')pause()
+})
 addEventListener('keydown',e=>{
   if(e.repeat||$('#mixer').open)return
   if(reel&&['Escape','Space'].includes(e.code)){e.preventDefault();finish();return}
