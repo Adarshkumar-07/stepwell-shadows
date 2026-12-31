@@ -1,7 +1,7 @@
-import {actionable} from './feedback.js'
+import {actionable,retryHint,nearbyShrine} from './feedback.js'
 import {sequence,cues} from './cinema.js'
 import assert from 'node:assert/strict'
-import {seal,objective,landing,lureAim,trajectory,start,tick,shine,toss,sees,sunlit,rank,score,route,dist,height,gate} from './game.js'
+import {medals,seal,objective,landing,lureAim,trajectory,start,tick,shine,toss,sees,sunlit,rank,score,route,dist,height,gate} from './game.js'
 const advance=(g,n,x=0,z=0)=>{for(let i=0;i<n;i++)tick(g,1/60,x,z)}
 let g=start()
 assert.equal(g.guards.length,4)
@@ -90,6 +90,10 @@ g.guards=[]
 g.relics.forEach((r,i)=>{r.got=true;advance(g,1);assert.equal(g.phase,i+1)})
 assert(!g.end);g.p={x:6,z:0};shine(g,0);assert.equal(g.end,'victory')
 assert.equal(rank(g),'S')
+assert.deepEqual(medals(g),['No alarms','No hits','≤90s'])
+assert.deepEqual(medals({...g,alarms:1,time:89}),['No hits'])
+assert.deepEqual(medals({...g,hp:1,time:90}),['No alarms','≤90s'])
+assert.deepEqual(medals({...g,end:'defeat'}),[])
 const victory=structuredClone(g)
 advance(g,120,0,-1)
 assert.deepEqual(g,victory,'victory freezes gameplay during purification')
@@ -129,6 +133,14 @@ for(const mode of ['Explorer','Keeper','Eclipse'])for(let run=0;run<35;run++){
   assert.deepEqual(trial.relics.map(height),[0,2,4])
   for(const guard of trial.guards)assert(route(guard,guard.home).length)
   for(const r of trial.relics)for(const shrine of r.path)assert(route(gate,shrine).length)
+  for(const r of trial.relics)assert.equal(new Set(r.path).size,r.path.length)
+  assert.equal(nearbyShrine(trial,light),light)
+  assert.equal(retryHint(trial,water,false),undefined)
+  water.misses=2
+  assert.match(retryHint(trial,water,true),/Drag/)
+  shadow.misses=2
+  assert.match(retryHint(trial,shadow,false),/Gold resets/)
+  light.misses=2
   const original=trial.guards
   for(const post of water.path){
     const sentinel=original.find(e=>e.post===post)
@@ -195,6 +207,7 @@ for(const mode of ['Explorer','Keeper','Eclipse'])for(let run=0;run<35;run++){
     shine(trial,angle)
     assert(!actionable(trial,light))
   }
+  assert(trial.relics.every(r=>!r.misses))
   assert(light.got&&!trial.end,JSON.stringify([light,trial.msg,trial.time,trial.p]))
   trial.time=.1;trial.charge=0;trial.mirror=7
   trial.p={x:6,z:0}
