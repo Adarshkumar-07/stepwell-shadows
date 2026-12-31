@@ -1,0 +1,36 @@
+*{box-sizing:border-box;touch-action:none;user-select:none}
+body{margin:0;background:#191624;color:#ffda93;font:16px Arial;overflow:hidden}
+#world,main,#hud{position:fixed;inset:0}
+main{display:flex;align-items:center;background:linear-gradient(90deg,#100e1afa,#171422cb 32%,transparent 83%)}
+[hidden]{display:none!important}
+section{text-align:center;width:min(54vw,780px);padding:2vw}
+h1,h2,button,small{text-transform:uppercase}
+h1{color:#fff0ca;font:normal min(7.6vw,12vh)/.94 Georgia;letter-spacing:.025em;margin:2vh 0;text-shadow:0 4px 18px #1e0b08}
+h2{font:normal clamp(13px,1.7vw,25px) Georgia;letter-spacing:.32em;margin:2vh 0 5vh}
+p{max-width:410px;margin:2vh auto;color:#fff2d8;line-height:1.6}
+button,#stats,#note,#map{background:#141322ed;color:inherit;border:1px solid #e7ba6b88}
+button{cursor:pointer;letter-spacing:.14em;font:bold 12px Arial;padding:16px}
+section button,small{display:block;margin:12px auto;width:min(270px,80vw)}
+#primary{background:#ffce77;color:#291820;outline:1px solid #ffcf7a;outline-offset:3px}
+#secondary{border:none;background:none}
+button:hover{filter:brightness(1.22);color:white}
+small{letter-spacing:.16em;font-size:10px}
+#stats,#note,#pause,#actions,#stick,#map{position:absolute}
+#stats,#note{left:50%;transform:translateX(-50%);padding:11px 17px;white-space:nowrap;font-size:14px}
+#stats{top:14px}#note{bottom:25px}#pause{right:14px;top:14px}
+#map{left:14px;top:14px;width:min(17vw,160px)}
+#actions{right:16px;bottom:16px;display:flex;gap:8px}
+#actions button{font-size:11px;letter-spacing:.06em;padding:14px 10px}
+#stick{display:none;left:22px;bottom:24px;width:108px;height:108px;border-radius:50%;background:#17132188;border:2px solid #ffe8ac99}
+i{display:block;background:#ffda93aa;width:42px;height:42px;margin:31px;border-radius:50%}
+@media(pointer:coarse),(max-width:850px){
+#stick{display:block}#note{bottom:146px;font-size:12px}
+#stats{font-size:12px;padding:10px}#map{top:65px;width:96px}
+#actions button{max-width:92px;min-height:62px}
+}
+@media(max-aspect-ratio:1/1){
+section{width:100%}h1{font-size:14vw}main{background:#141220a8}
+}
+@media(max-height:560px){
+svg{display:none}h2{margin:10px}p{font-size:14px}section{padding:0 12px}
+}
