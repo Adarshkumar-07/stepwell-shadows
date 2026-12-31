@@ -10,7 +10,7 @@
 <body>
 <canvas id="world"></canvas>
 <div id="hud" hidden>
-<div id="stats"></div><button id="pause" aria-label="Pause">II</button>
+<div id="stats"></div><div id="sun"></div><div id="fps" hidden></div><button id="pause" aria-label="Pause">II</button>
 <canvas id="map" width="180" height="180"></canvas>
 <div id="note"></div>
 <div id="stick"><i></i></div>
@@ -26,6 +26,7 @@
 <aside>
 <label>Graphics <select id="quality"><option value="auto">Auto</option><option value="low">Low</option><option value="high">High</option></select></label>
 <label><input id="still" type="checkbox"> Reduced motion</label>
+<label><input id="meter" type="checkbox"> FPS</label>
 </aside>
 <section>
 <svg viewBox="-80 -44 160 88" class="seal" fill="none" stroke="currentColor">

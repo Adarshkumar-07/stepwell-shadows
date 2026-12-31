@@ -1,3 +1,4 @@
+import {shadeGround} from './signals.js'
 import * as T from 'three'
 import {soft,stone} from './materials.js'
 
@@ -67,6 +68,7 @@ export function lighting(scene,renderer,camera){
   const stoneFallback=new T.MeshLambertMaterial()
   const masonry=scene.children.filter(m=>m.material===stone)
   stoneFallback.map=stone.map
+  stoneFallback.onBeforeCompile=stone.onBeforeCompile=shadeGround
   const positions=new Float32Array(420*3)
   for(let i=0;i<positions.length;i++)positions[i]=i%3===1?Math.random()*13:Math.random()*50-25
   const geo=new T.BufferGeometry()
