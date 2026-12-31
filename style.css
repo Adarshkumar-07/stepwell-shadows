@@ -100,3 +100,11 @@ body:is([data-mode=victory],[data-mode=defeat]) h2{margin-bottom:12px}
 section button,small{margin:8px auto}
 #progress{top:84px}
 }
+#mix{position:absolute;right:16px;top:14px;padding:12px}
+body:not([data-mode=title],[data-mode=pause]) #mix{display:none}
+#mixer{background:#16121c;color:#ffda93;border:1px solid #ad854d;width:min(340px,92vw);padding:20px;touch-action:pan-y}
+#mixer::backdrop{background:#0c0811bc}
+#mixer h2{margin:0 0 14px;font-size:18px}
+#mixer label{justify-content:space-between;min-height:37px;font-size:15px}
+#mixer button{width:100%;padding:11px;margin-top:10px}
+@media(max-height:390px){#mixer{padding:10px 18px}#mixer label{min-height:30px}}

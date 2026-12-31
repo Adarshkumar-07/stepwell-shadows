@@ -1,9 +1,13 @@
-import {start,tick,shine,toss,range,phases,rank,ready,sunlit,target,dist,complete,score,warden,shadeGoal,unseen,objective,seal} from './game.js'
+import {configure,sceneAudio,resultAudio,audioFrame,interaction,fx,say,introPending} from './sound.js'
+import {landing,lureAim,start,tick,shine,toss,range,phases,rank,ready,sunlit,target,dist,complete,score,warden,shadeGoal,unseen,objective,seal} from './game.js'
 import {sequence} from './cinema.js'
 import {draw,aim,quality} from './view.js'
 const $=s=>document.querySelector(s)
 const main=$('main'),hud=$('#hud'),stick=$('#stick')
 let aimed=false,g=start(),mode='title',angle=Math.PI,keys={},joy=[0,0],pointer,drag,step=0
+configure()
+$('#mix').onclick=()=>$('#mixer').showModal()
+$('#closeMix').onclick=()=>$('#mixer').close()
 const difficulty=$('#difficulty')
 const records={}
 for(const option of difficulty.options){
@@ -14,6 +18,8 @@ function caption(){
   const cue=reel.cue
   if(!cue||reel.lastCue===cue.id)return
   reel.lastCue=cue.id
+  say(cue.id)
+  if(cue.id===1)fx('wake',0,.55,2)
   $('#caption').textContent=cue.text
   window.dispatchEvent(new CustomEvent('keeper:narration',{detail:cue}))
 }
@@ -25,13 +31,15 @@ function begin(kind){
   screen('film')
   reel=sequence(kind,g,still.checked)
   $('#caption').textContent=''
-  caption()
+  sceneAudio(kind,g)
+  reel.wait=0
   film.hidden=false
   film.style.setProperty('--fade',0)
   film.firstElementChild.style.opacity=0
 }
 function finish(){
   if(!reel)return
+  if(g.end)resultAudio(g.end==='victory')
   if(reel.kind==="intro")window.dispatchEvent(new Event("keeper:narration-end"))
   reel.stop();reel=null;film.hidden=true
   last=performance.now()
@@ -46,10 +54,11 @@ const touch=matchMedia('(pointer:coarse), (max-width:850px)')
 const pages=[
  ['Keeper of Light','You are the last Keeper of Light. This well imprisons darkness. Restore each linked shrine, then seal the pool. Move with WASD or the stick. Aim with the mouse or drag. Use Q, click or tap the sun to interact.'],
  ['Light · Gold','From a golden band, aim at a gold receiver 2–6 m away and use the mirror. You can also freeze guardians for six seconds. Leave orange cones and watch for red strikes.'],
- ['Water · Cyan','At the pool, aim away from the cyan shrine. Throw a stone with E or the stone button. Once the sentinel follows the ripple away, use the sun button or Q beside the shrine.'],
+ ['Water · Cyan','Guide the arc to cyan water across from the shrine. Red means a poor lure. Throw a stone with E or the stone button. Once the sentinel follows the ripple away, use the sun button or Q beside the shrine.'],
  ['Shadow · Violet','Move through shade without suspicion to fill the shadow meter. Use Q or the sun beside the violet shrine. After all shrines, use the mirror beside the central pool, even in darkness.']
 ]
 function screen(next){
+  if(['play','title','pause','help'].includes(next))sceneAudio(next,g)
   samples=0
   document.body.dataset.mode=next
   mode=next;keys={};joy=[0,0];drag=null;pointer=null;$('i').style.transform=''
@@ -89,21 +98,29 @@ $('#secondary').onclick=()=>{
   else if(mode==='help'&&step){step--;screen('help')}
   else{g=start();screen('title')}
 }
+function cast(){
+  const previous=g.flash
+  shine(g,angle)
+  if(previous<=0||g.end)interaction(g,'mirror')
+}
+function throwStone(){
+  if(g.stone<=0){toss(g,angle);interaction(g,'stone')}
+}
 function pause(){if(mode==='play')screen('pause');else if(mode==='pause')screen('play')}
 $('#pause').onclick=pause
 addEventListener('blur',()=>{if(mode==='play')pause()})
 addEventListener('keydown',e=>{
-  if(e.repeat)return
+  if(e.repeat||$('#mixer').open)return
   if(reel&&['Escape','Space'].includes(e.code)){e.preventDefault();finish();return}
   if(['Escape','KeyP'].includes(e.code))return pause()
   if(mode!=='play')return
   keys[e.code]=1
-  if(e.code==='KeyQ')shine(g,angle)
-  if(e.code==='KeyE')toss(g,angle)
+  if(e.code==='KeyQ')cast()
+  if(e.code==='KeyE')throwStone()
 })
 addEventListener('keyup',e=>delete keys[e.code])
-$('#mirror').onpointerdown=()=>shine(g,angle)
-$('#stone').onpointerdown=()=>toss(g,angle)
+$('#mirror').onpointerdown=()=>cast()
+$('#stone').onpointerdown=()=>throwStone()
 function steer(e){
   const b=stick.getBoundingClientRect(),x=e.clientX-b.left-b.width/2,z=e.clientY-b.top-b.height/2
   const d=Math.max(36,Math.hypot(x,z))
@@ -114,7 +131,7 @@ stick.onpointermove=e=>{if(stick.hasPointerCapture(e.pointerId))steer(e)}
 stick.onlostpointercapture=()=>{joy=[0,0];$('i').style.transform=''}
 hud.onpointerdown=e=>{
   if(e.target.closest('button,#stick'))return
-  if(e.pointerType==='mouse'){angle=aim(g.p,e.clientX,e.clientY);shine(g,angle)}
+  if(e.pointerType==='mouse'){angle=aim(g.p,e.clientX,e.clientY);cast()}
   else{aimed=true;drag=e;hud.setPointerCapture(e.pointerId)}
 }
 hud.onpointermove=e=>{
@@ -124,18 +141,25 @@ hud.onpointermove=e=>{
 hud.onlostpointercapture=e=>{if(e.pointerId===drag?.pointerId)drag=null}
 function hint(){
   const key=touch.matches?'Tap sun':'Q'
-  if(complete(g))return objective(g,angle)===seal?key+' · Restore solar seal':'Return to the central pool'
+  if(complete(g))return objective(g,angle)===seal?key+' · Seal the pool · No charge needed':'Reach the gold beam at the pool'
   const nearest=g.relics.filter(r=>!r.got).sort((a,b)=>dist(a,g.p)-dist(b,g.p))[0]
   const d=dist(nearest,g.p)
-  if(d>7){
+  if((d>7&&nearest.kind!=="Water")||d>=10){
     const direction=Math.round(Math.atan2(nearest.x-g.p.x,g.p.z-nearest.z)*4/Math.PI)
     return '↑↗→↘↓↙←↖'[(direction+8)%8]+' '+nearest.kind+' · '+Math.ceil(d)+' m'+(g.mode==='Explorer'?' · Follow the map':'')
   }
   if(nearest.kind==='Water'){
     const e=warden(g)
-    if(e?.lured&&dist(e,nearest)>=3)return d<=1.65?key+' · Restore Water':'Reach cyan before the guard returns'
-    if(e?.state==='investigate'&&e.sound)return 'Ripple · Reach cyan now'
-    return g.mode==='Explorer'?'Aim across pool · Throw stone':'Water · Cast stone across pool'
+    if(e?.state==='frozen')return 'Wait for the cyan guard to awaken'
+    if(e?.state==='investigate'&&e.sound){
+      const time=e.timer.toFixed(1)+'s · '
+      if(e.lured&&dist(e,nearest)>=3)return time+(d<=1.65?key+' to restore Water':'Guard clear · Reach cyan')
+      return time+(e.timer>3?'Guard following ripple':'If blocked, aim farther across')
+    }
+    if(g.stone>7.4)return 'Stone in flight'
+    if(g.stone>0)return 'Re-aim across pool · '+Math.ceil(g.stone)+'s'
+    return lureAim(g,landing(angle))?(touch.matches?'Tap stone':'E')+' · Distract the cyan guard':
+      (touch.matches?'Drag right side':'Move mouse')+' · Aim at cyan water'
   }
   if(nearest.kind==='Shadow'){
     if(!unseen(g))return 'Shadow · Break sight'
@@ -152,7 +176,9 @@ function status(){
   $('#stats').textContent='♥ '.repeat(g.hp)+'  ·  '+String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')+'  ·  ◆ '+count+'/3'
   const alert=Math.ceil(100*Math.max(0,...g.guards.map(e=>e.alert)))
   $('#progress').textContent=g.relics.map(r=>r.kind+' '+(r.got?'✓':r.index+'/'+r.path.length)).join('   ')
-  $('#note').textContent=g.notice>0?g.msg:hint()
+  const water=g.relics[0]
+  const guiding=!water.got&&dist(water,g.p)<10&&['Stone cast into the pool','Ripple heard · 6 seconds','Draw the sentinel away with a ripple'].includes(g.msg)
+  $('#note').textContent=g.notice>0&&!guiding?g.msg:hint()
   const lit=sunlit(g),charged=ready(g)
   $('#sun').textContent=phases[g.phase]+' · '+(lit?'Sunlit':'Shade')+(alert?' · '+alert+'%':charged&&target(g,angle)?' · Locked':'')
   const action=objective(g,angle)
@@ -165,7 +191,12 @@ function status(){
 let last=performance.now(),samples=0,since=0
 function frame(now){
   const dt=Math.max(0,Math.min(1,(now-last)/1000));last=now
+  if(document.hidden){requestAnimationFrame(frame);return}
+  audioFrame(dt)
   if(reel){
+    if(reel.kind==='intro'&&reel.lastCue===undefined&&introPending()&&(reel.wait+=dt)<1.5){
+      requestAnimationFrame(frame);return
+    }
     const done=reel.advance(dt)
     caption()
     draw(g,angle,0,dt,false,reel,still.checked)

@@ -1,6 +1,6 @@
-import {sequence} from './cinema.js'
+import {sequence,cues} from './cinema.js'
 import assert from 'node:assert/strict'
-import {start,tick,shine,toss,sees,sunlit,rank,route,dist,height,gate} from './game.js'
+import {landing,lureAim,trajectory,start,tick,shine,toss,sees,sunlit,rank,route,dist,height,gate} from './game.js'
 const advance=(g,n,x=0,z=0)=>{for(let i=0;i<n;i++)tick(g,1/60,x,z)}
 let g=start()
 assert.equal(g.guards.length,4)
@@ -122,7 +122,14 @@ for(const mode of ['Explorer','Keeper','Eclipse'])for(let run=0;run<35;run++){
     shine(trial,0)
     assert(!water.got&&water.index===water.path.indexOf(post))
     trial.stone=0
-    toss(trial,Math.atan2(-post.x,-post.z))
+    const aim=Math.atan2(-post.x,-post.z)
+    const predicted=landing(aim)
+    assert(lureAim(trial,predicted))
+    assert(!lureAim(trial,landing(aim+Math.PI)))
+    toss(trial,aim)
+    assert.deepEqual(trial.drop,predicted)
+    const [x,y,z]=trajectory(trial.origin,trial.drop,1)
+    assert(y===0&&dist({x,z},predicted)<1e-9)
     advance(trial,155)
     assert(sentinel.lured&&dist(sentinel,post)>=3)
     shine(trial,0)
@@ -191,8 +198,15 @@ for(let i=0;i<20;i++){
 }
 console.log('Gameplay checks passed')
 
+const intro=sequence('intro',start(),false)
+for(const cue of cues){
+  assert.equal(intro.cue.id,cue.id)
+  intro.advance(cue.duration)
+}
+intro.stop()
+
 // Sampling or cancelling a cinematic must never advance the simulation.
-for(const [kind,duration] of [['intro',14],['victory',4],['defeat',2.35]]){
+for(const [kind,duration] of [['intro',18.5],['victory',4],['defeat',2.35]]){
   for(const still of [true,false]){
     const game=start(),before=structuredClone(game)
     const film=sequence(kind,game,still)
