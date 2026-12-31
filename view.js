@@ -4,7 +4,7 @@ import {lighting} from './lighting.js'
 import {halo} from './materials.js'
 import {world,gateArch,mesh} from './art.js'
 import {signals} from './signals.js'
-import {ready,height,seal,target,stairs} from './game.js'
+import {landing,lureAim,trajectory,dist,warden,ready,height,seal,target,stairs} from './game.js'
 const canvas=document.querySelector('#world')
 const renderer=new T.WebGLRenderer({canvas,antialias:!matchMedia('(pointer:coarse)').matches})
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(49,1,.1,150)
@@ -27,6 +27,41 @@ function circle(color){
 }
 const exit=circle(0x80fff0),wave=circle(0xafffff),lock=circle(0xffea88)
 exit.position.set(0,.1,0);exit.material.color.set(0xffce44);exit.scale.setScalar(1.7)
+const guide=new T.Group()
+scene.add(guide)
+const arc=new T.Line(new T.BufferGeometry(),new T.LineBasicMaterial({toneMapped:false}))
+const points=new T.BufferAttribute(new Float32Array(33*3),3)
+arc.geometry.setAttribute('position',points);arc.frustumCulled=false
+const zones=new T.Mesh(new T.RingGeometry(3.35,3.82,64).toNonIndexed(),
+  new T.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.68,depthWrite:false,toneMapped:false}))
+const paint=new T.BufferAttribute(new Float32Array(zones.geometry.attributes.position.count*3),3)
+zones.geometry.setAttribute('color',paint)
+zones.rotation.x=-Math.PI/2;zones.position.y=-.14
+const aimRing=circle(0xffffff),watch=circle(0x35dbff)
+guide.add(zones,arc,aimRing)
+const cyan=new T.Color(0x48fff5),red=new T.Color(0xff533e)
+function waterGuide(g,a,active){
+  const r=g.relics[0],e=warden(g)
+  const near=active&&!r.got&&dist(g.p,r)<10&&!!e
+  watch.visible=near
+  if(near){
+    watch.position.set(e.x,height(e)+.18,e.z)
+    watch.material.color.set(e.lured?0x56ff90:0x38ddff)
+  }
+  guide.visible=near&&g.stone<=0
+  if(!guide.visible)return
+  const point=landing(a)
+  for(let i=0;i<64;i++){
+    const c=lureAim(g,landing(Math.PI/2+(i+.5)*Math.PI/32))?cyan:red
+    for(let j=0;j<6;j++)paint.setXYZ(i*6+j,c.r,c.g,c.b)
+  }
+  paint.needsUpdate=true
+  for(let i=0;i<=32;i++)points.setXYZ(i,...trajectory(g.p,point,i/32))
+  points.needsUpdate=true
+  arc.material.color.copy(lureAim(g,point)?cyan:red)
+  aimRing.material.color.copy(arc.material.color)
+  aimRing.position.set(point.x,0,point.z);aimRing.scale.setScalar(.46+.09*Math.sin(t*7))
+}
 const rock=mesh(scene,diamond,0x383843,0,0,0,.2,.2,.2)
 const arrow=mesh(scene,new T.ConeGeometry(.23,.62,4),0xffee98,0,0,0,1,1,1,false)
 const beam=mesh(scene,new T.BoxGeometry(),0xfff9ac,0,0,0,.09,.09,1,false)
@@ -63,6 +98,11 @@ function map(g,a){
   }
   for(const e of g.guards)dot(e,colors[e.state],.94)
   for(const p of g.relics)if(!p.got)dot(p,hues[g.relics.indexOf(p)],1.42)
+  if(guide.visible){
+    const aim=landing(a)
+    dot(aim,'#11161b',1.55)
+    dot(aim,lureAim(g,aim)?'#48fff5':'#ff533e',1.07)
+  }
   dot(g.p,'white',1.1)
   dot({x:g.p.x+Math.sin(a)*2,z:g.p.z+Math.cos(a)*2},'white',.4)
   ctx.resetTransform()
@@ -122,11 +162,11 @@ export function draw(g,a,walk,dt,title,film,still=false){
     beam.scale.z=beam.position.distanceTo(v)
     beam.position.lerp(v,.5);beam.lookAt(v)
   }
+  waterGuide(g,a,!film&&!title)
   rock.visible=g.stone>7.4;wave.visible=g.stone<=7.4&&g.stone>6
   if(rock.visible){
     const o=g.origin,u=(8-g.stone)/.6
-    rock.position.set(o.x,height(o)+1,o.z).lerp(new T.Vector3(g.drop.x,0,g.drop.z),u)
-    rock.position.y+=22*u*(1-u)
+    rock.position.set(...trajectory(o,g.drop,u))
   }
   if(wave.visible){
     wave.position.set(g.drop.x,-.11,g.drop.z);wave.scale.setScalar((7.4-g.stone)*2)

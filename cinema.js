@@ -1,16 +1,17 @@
 import {gsap} from 'gsap'
 import {height} from './game.js'
 
+const times=[0,5,10.4,14.5,18.5]
 export const cues=[
   'Beneath these ancient stones, darkness has slept for centuries.',
   'But as the sun disappears, the guardians fall to its corruption.',
   'Keeper of Light, awaken the three relics.',
   'Restore the seal before the last light fades.'
-].map((text,id)=>({id,text,start:id*3.5,duration:3.5}))
+].map((text,id)=>({id,text,start:times[id],duration:times[id+1]-times[id]}))
 
 // One paused timeline per interlude, sampled by the game's frame clock.
 export function sequence(kind,g,still){
-  const duration=kind==='intro'?14:kind==='victory'?4:2.35
+  const duration=kind==='intro'?18.5:kind==='victory'?4:2.35
   const shot={x:8,y:34,z:31,tx:0,ty:0,tz:0,awake:0,fade:0,title:0,escape:0,cover:0,gate:false}
   const tl=gsap.timeline({paused:true})
   const e=g.guards[0]
@@ -39,9 +40,9 @@ export function sequence(kind,g,still){
   }
   if(still)tl.seek(kind==='intro'?4.35:duration*.62)
   let clock=0
-  return {kind,shot,get cue(){return kind==='intro'?cues[Math.floor(clock/3.5)]:null},advance(dt){
+  return {kind,shot,get cue(){return kind==='intro'?cues.find(c=>clock>=c.start&&clock<c.start+c.duration):null},advance(dt){
     clock+=dt
-    if(!still)tl.time(kind==='intro'?clock*6/14:clock)
+    if(!still)tl.time(kind==='intro'?clock*6/duration:clock)
     else if(kind==='victory')shot.escape=Math.min(1,clock/3.6)
     return clock>=duration
   },stop(){tl.kill()}}

@@ -22,7 +22,18 @@
 <span>E · Stone</span><b></b></button></div>
 </div>
 <div id="film" hidden><div>Stepwell Shadows<em>The Last Eclipse</em></div><output id="caption"></output><button id="skip">Skip ›</button></div>
+<dialog id="mixer" aria-label="Audio settings">
+<h2>Audio</h2>
+<label>Master <input type="range" min="0" max="1" step=".01" id="audio-master"></label>
+<label>Music <input type="range" min="0" max="1" step=".01" id="audio-music"></label>
+<label>Effects <input type="range" min="0" max="1" step=".01" id="audio-effects"></label>
+<label>Narration <input type="range" min="0" max="1" step=".01" id="audio-narration"></label>
+<label>Enable narrator <input type="checkbox" id="audio-voice"></label>
+<label>Mute all <input type="checkbox" id="audio-mute"></label>
+<button id="closeMix">Done</button>
+</dialog>
 <main>
+<button id="mix">Audio</button>
 <aside>
 <label>Graphics <select id="quality"><option value="auto">Auto</option><option value="low">Low</option><option value="high">High</option></select></label>
 <label><input id="still" type="checkbox"> Reduced motion</label>

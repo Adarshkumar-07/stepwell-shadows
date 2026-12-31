@@ -218,10 +218,23 @@ export function shine(g,a){
   g.beam=e;g.mirror=7;g.flash=.35;g.freezes++
   tell(g,'Petrified  ·  6 seconds')
 }
+export const landing=a=>({x:3.6*Math.sin(a),z:3.6*Math.cos(a)})
+export function shore(p){
+  return {x:p.x*4.8/radius(p),z:p.z*4.8/radius(p)}
+}
+export function trajectory(o,p,u){
+  return [o.x*(1-u)+p.x*u,(height(o)+1)*(1-u)+22*u*(1-u),o.z*(1-u)+p.z*u]
+}
+export function lureAim(g,p){
+  const e=warden(g)
+  if(!e||e.state==='frozen'||dist(e,p)>=17)return false
+  const goal=shore(p)
+  return dist(goal,g.relics[0])>=3.5&&dist(goal,e)>1.7
+}
 export function toss(g,a){
   if(g.stone>0)return
   g.stone=8
-  g.drop={x:3.6*Math.sin(a),z:3.6*Math.cos(a)}
+  g.drop=landing(a)
   g.origin={...g.p}
   tell(g,'Stone cast into the pool')
 }
@@ -320,7 +333,7 @@ export function tick(g,dt,x,z){
   for(const k of ['mirror','safe','notice','stone','flash'])g[k]-=dt
   if(g.stone<=7.4&&g.stone+dt>7.4&&g.drop){
     for(const e of g.guards)if(dist(e,g.drop)<17&&e.state!=='frozen'){
-      e.sound=true;e.origin={x:e.x,z:e.z};e.lured=false;e.lure=nearest({x:g.drop.x*4.8/radius(g.drop),z:g.drop.z*4.8/radius(g.drop)});state(e,'investigate',6)
+      e.sound=true;e.origin={x:e.x,z:e.z};e.lured=false;e.lure=nearest(shore(g.drop));state(e,'investigate',6)
       tell(g,'Ripple heard · 6 seconds')
     }
   }
