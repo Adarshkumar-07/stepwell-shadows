@@ -10,7 +10,7 @@
 <body>
 <canvas id="world"></canvas>
 <div id="hud" hidden>
-<div id="progress"></div><div id="stats"></div><div id="sun"></div><div id="fps" hidden></div><button id="pause" aria-label="Pause">II</button>
+<div id="progress"><span></span><span></span><span></span></div><div id="stats"></div><div id="sun"></div><div id="fps" hidden></div><button id="pause" aria-label="Pause">II</button>
 <canvas id="map" width="180" height="180"></canvas>
 <div id="note"></div>
 <div id="stick"><i></i></div>
@@ -42,6 +42,9 @@
 <section>
 <svg viewBox="-80 -44 160 88" class="seal" fill="none" stroke="currentColor">
 <path d="M-78 0H78M0 -44V44M-30 -30L30 30M30 -30L-30 30M-62 0l6-4 6 4-6 4ZM62 0l-6-4-6 4 6 4Z"/>
+<g id="rays"><path id="petal" d="M0 -33 Q-6 -38 0 -44 Q6 -38 0 -33Z" fill="currentColor"/>
+<use href="#petal" transform="rotate(30)"/><use href="#petal" transform="rotate(60)"/></g>
+<use href="#rays" transform="rotate(90)"/><use href="#rays" transform="rotate(180)"/><use href="#rays" transform="rotate(270)"/>
 <circle r="40" stroke-width=".5"/>
 <circle r="36" stroke-dasharray="1 4" stroke-width="6"/>
 <circle r="30" fill="#ffcf74"/><circle r="26" cx="-3" cy="-4" fill="#171724"/>

@@ -1,10 +1,12 @@
 import * as T from 'three'
+import {shrines} from './ornament.js'
+import {actionable} from './feedback.js'
 import {actor} from './actors.js'
 import {lighting} from './lighting.js'
 import {halo} from './materials.js'
 import {world,gateArch,mesh} from './art.js'
 import {signals} from './signals.js'
-import {landing,lureAim,trajectory,dist,warden,ready,height,seal,target,stairs} from './game.js'
+import {landing,lureAim,trajectory,dist,warden,height,seal,target,stairs} from './game.js'
 const canvas=document.querySelector('#world')
 const renderer=new T.WebGLRenderer({canvas,antialias:!matchMedia('(pointer:coarse)').matches})
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(49,1,.1,150)
@@ -12,7 +14,7 @@ const arch=gateArch(scene)
 const animate=world(scene),hunter=actor(scene,false)
 const lights=lighting(scene,renderer,camera)
 export const quality=lights.quality
-const guidance=signals(scene)
+const guidance=signals(scene),ritual=shrines(scene)
 const guards=Array.from({length:4},()=>actor(scene,true))
 const diamond=new T.OctahedronGeometry()
 const gems=[0,1,2].map(()=>mesh(scene,diamond,0xffeb60,0,0,0,.54,.94,.54))
@@ -27,6 +29,7 @@ function circle(color){
 }
 const exit=circle(0x80fff0),wave=circle(0xafffff),lock=circle(0xffea88)
 exit.position.set(0,.1,0);exit.material.color.set(0xffce44);exit.scale.setScalar(1.7)
+const reticle=circle(0xfff1a1)
 const guide=new T.Group()
 scene.add(guide)
 const arc=new T.Line(new T.BufferGeometry(),new T.LineBasicMaterial({toneMapped:false}))
@@ -114,6 +117,7 @@ export function draw(g,a,walk,dt,title,film,still=false){
   const shot=film?.shot,win=film?.kind==='victory',opening=film?.kind==='intro'
   const p=g.p,y=height(p),light=Math.max(shot?.escape||0,(g.time/180)*(1-g.phase*.19)*(1-(shot?.cover||0)))
   const radius=win?shot.escape*34:-1
+  ritual(g,t,win?shot:null,!film&&!title)
   guidance(g,t,!film&&!title,radius)
   animate(t,g,light)
   arch.visible=win||!!shot?.gate
@@ -129,7 +133,7 @@ export function draw(g,a,walk,dt,title,film,still=false){
     if(m.userData.relic!==r){m.userData.relic=r;m.userData.start=null}
     if(r.got&&m.userData.start===null)m.userData.start=t
     const u=r.got?Math.min(1,(t-m.userData.start)*1.8):0
-    m.visible=u<1
+    m.visible=u<1&&!shot?.closeup
     m.position.set(r.x,height(r)+1.3+.2*Math.sin(t*3)+u*1.8,r.z)
     m.scale.set(.39,.76,.39).multiplyScalar(1-.95*u)
     glints[i].material.opacity=.77+.19*Math.sin(t*4)
@@ -138,7 +142,7 @@ export function draw(g,a,walk,dt,title,film,still=false){
   })
   g.guards.forEach((e,i)=>{
     const pure=win&&Math.hypot(e.x,e.z)<radius
-    guards[i](pure?{...e,state:"patrol",wind:0,pure}:e,opening?0:e.angle,!film&&e.walk,dt,0,shot?.awake??1)
+    guards[i](e,opening?0:e.angle,!film&&e.walk,dt,0,shot?.awake??1,pure)
     const m=markers[i]
     m.position.set(e.x,height(e)+3.42,e.z);m.material.color.set(colors[e.state])
     const chase=e.state==='chase'
@@ -148,13 +152,21 @@ export function draw(g,a,walk,dt,title,film,still=false){
   })
   const e=target(g,a)
   lock.visible=!!e&&!film&&!title&&(!e.state||g.mirror<=0)
-  lock.material.color.set((ready(g)||e===seal)?0xffeb52:0x999da9)
+  const enabled=actionable(g,e)
+  lock.material.color.set(enabled?0xffeb52:0x999da9)
+  reticle.visible=lock.visible&&e===g.relics[2]
+  if(reticle.visible){
+    reticle.position.copy(gems[2].position)
+    reticle.quaternion.copy(camera.quaternion)
+    reticle.material.color.copy(lock.material.color)
+    reticle.scale.setScalar(enabled?.76+.04*Math.sin(t*5):.92)
+  }
   arrow.material.color.copy(lock.material.color)
   if(e)lock.position.set(e.x,height(e)+.24,e.z)
   arrow.visible=!title&&!film
   arrow.position.set(p.x+Math.sin(a)*1.25,y+.92,p.z+Math.cos(a)*1.25)
   arrow.rotation.set(Math.PI/2,a,0,'YXZ')
-  flash.visible=beam.visible=(win&&shot.escape<.24)||(!film&&g.flash>0)
+  flash.visible=beam.visible=(win&&shot.elapsed<1.35)||(!film&&g.flash>0)
   if(beam.visible){
     const b=win?seal:g.beam,v=new T.Vector3(b.x,height(b)+1,b.z)
     flash.position.copy(v)
@@ -196,6 +208,6 @@ export function draw(g,a,walk,dt,title,film,still=false){
   if(title&&previousMenu!==g)renderer.shadowMap.needsUpdate=true
   previousMenu=title?g:null
   resetCamera=title||!!film
-  lights.update(t,dt,light,1-light)
+  lights.update(t,dt,light,1-light,win?shot.escape:0)
   renderer.render(scene,camera)
 }

@@ -1,3 +1,4 @@
+import {actionable} from './feedback.js'
 import {configure,sceneAudio,resultAudio,audioFrame,interaction,fx,say,introPending} from './sound.js'
 import {landing,lureAim,start,tick,shine,toss,range,phases,rank,ready,sunlit,target,dist,complete,score,warden,shadeGoal,unseen,objective,seal} from './game.js'
 import {sequence} from './cinema.js'
@@ -79,8 +80,8 @@ function screen(next){
     }
   }
   $('h1').innerHTML=title?'<span>Stepwell</span>Shadows':help?'Field guide':pause?'Paused':win?'Restored':'Defeat'
-  $('h1').style.fontSize=title?'':'min(7vw,10vh)'
-  $('h2').textContent=title?'The Last Eclipse':help?pages[step][0]:pause?'The well awaits':win?'The darkness is sealed':g.hp?'Total eclipse':'Caught by guardians'
+  $('h1').style.fontSize=title?'':'min(11vw,9vh)'
+  $('section h2').textContent=title?'The Last Eclipse':help?pages[step][0]:pause?'The well awaits':win?'The darkness is sealed':g.hp?'Total eclipse':'Caught by guardians'
   $('p').textContent=help?pages[step][1]:title?'':pause?(touch.matches?'Left stick to move · Drag to aim · Tap the sun or stone':'WASD · Aim with mouse · Q mirror · E stone'):''
   $('#primary').textContent=title?'Enter the well':help&&step<3?'Next  →':help?'Begin hunt':pause?'Resume':'Play again'
   $('#secondary').textContent=title?'How to play':help&&step?'Back':'Title screen'
@@ -141,8 +142,9 @@ hud.onpointermove=e=>{
 hud.onlostpointercapture=e=>{if(e.pointerId===drag?.pointerId)drag=null}
 function hint(){
   const key=touch.matches?'Tap sun':'Q'
-  if(complete(g))return objective(g,angle)===seal?key+' · Seal the pool · No charge needed':'Reach the gold beam at the pool'
-  const nearest=g.relics.filter(r=>!r.got).sort((a,b)=>dist(a,g.p)-dist(b,g.p))[0]
+  const action=objective(g,angle)
+  if(complete(g))return action===seal?key+' · Seal the pool even in shade':'Reach the inner terrace · Seal the pool'
+  const nearest=action||g.relics.filter(r=>!r.got).sort((a,b)=>dist(a,g.p)-dist(b,g.p))[0]
   const d=dist(nearest,g.p)
   if((d>7&&nearest.kind!=="Water")||d>=10){
     const direction=Math.round(Math.atan2(nearest.x-g.p.x,g.p.z-nearest.z)*4/Math.PI)
@@ -162,29 +164,35 @@ function hint(){
       (touch.matches?'Drag right side':'Move mouse')+' · Aim at cyan water'
   }
   if(nearest.kind==='Shadow'){
-    if(!unseen(g))return 'Shadow · Break sight'
-    if(g.shade<shadeGoal(g))return 'Move in shade · '+Math.floor(100*g.shade/shadeGoal(g))+'%'
+    if(!unseen(g))return 'Shadow · Lose all suspicion'
+    if(sunlit(g))return 'Shadow · Leave the golden band'
+    if(g.shade<shadeGoal(g))return 'Walk unseen in shade · '+(shadeGoal(g)-g.shade).toFixed(1)+' m left'
     return d<=1.65?key+' · Restore Shadow':'Stay in shade · Reach violet'
   }
+  if(d>6.25)return 'Light · Approach within 6 m'
   if(d<1.8)return 'Light · Step back 2–6 m'
   if(!sunlit(g))return 'Light · Find a golden band'
+  if(g.mirror>0)return 'Light · Mirror ready in '+Math.ceil(g.mirror)+'s'
   if(!ready(g))return 'Light · Charge in sunlight'
-  return objective(g,angle)===nearest?key+' · Reflect into Light':'Aim at gold · 2–6 m'
+  return action===nearest?key+' · Reflect into Light':'Aim at gold · Keep a clear path'
 }
 function status(){
   const t=Math.ceil(g.time),count=g.relics.filter(r=>r.got).length
   $('#stats').textContent='♥ '.repeat(g.hp)+'  ·  '+String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')+'  ·  ◆ '+count+'/3'
   const alert=Math.ceil(100*Math.max(0,...g.guards.map(e=>e.alert)))
-  $('#progress').textContent=g.relics.map(r=>r.kind+' '+(r.got?'✓':r.index+'/'+r.path.length)).join('   ')
+  g.relics.forEach((r,i)=>{
+    const label=$('#progress').children[i],text=r.kind+' '+(r.got?'✓':r.index+'/'+r.path.length)
+    if(label.textContent!==text)label.textContent=text
+  })
   const water=g.relics[0]
   const guiding=!water.got&&dist(water,g.p)<10&&['Stone cast into the pool','Ripple heard · 6 seconds','Draw the sentinel away with a ripple'].includes(g.msg)
   $('#note').textContent=g.notice>0&&!guiding?g.msg:hint()
-  const lit=sunlit(g),charged=ready(g)
-  $('#sun').textContent=phases[g.phase]+' · '+(lit?'Sunlit':'Shade')+(alert?' · '+alert+'%':charged&&target(g,angle)?' · Locked':'')
+  const lit=sunlit(g),item=target(g,angle),enabled=actionable(g,item)
   const action=objective(g,angle)
+  $('#sun').textContent=phases[g.phase]+' · '+(lit?'Sunlit':'Shade')+(alert?' · Seen '+alert+'%':item&&enabled?' · Locked':'')
   const special=action&&action!==g.relics[2]
-  $('#mirror').classList.toggle('ready',charged||special)
-  $('#mirror b').textContent=special?'Seal':g.charge<1?Math.floor(g.charge*100)+'%':g.mirror>0?Math.ceil(g.mirror)+'s':lit?Math.floor(range(g))+'m':'Shade'
+  $('#mirror').classList.toggle('ready',enabled)
+  $('#mirror b').textContent=special?(enabled?(action===seal?'Seal':'Restore'):action.kind):g.charge<1?Math.floor(g.charge*100)+'%':g.mirror>0?Math.ceil(g.mirror)+'s':lit?Math.floor(range(g))+'m':'Shade'
   $('#stone b').textContent=(g.stone>0?Math.ceil(g.stone)+'s':'')
   hud.style.boxShadow=g.safe>0?'inset 0 0 60px #f3333380':''
 }

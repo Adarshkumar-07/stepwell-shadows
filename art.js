@@ -30,7 +30,9 @@ export function world(scene){
     dummy.position.set(x,y,z);dummy.scale.set(w,h,d);dummy.rotation.y=rot;dummy.updateMatrix()
     batches.get(geo).push([dummy.matrix.clone(),new T.Color(c).multiplyScalar(.83+Math.random()*.2)])
   }
-  const red=0xad6044,gold=0xffcf8b
+  const red=0x9e4932,gold=0xffcf8b
+  const sandstone=[0xdca483,0xd49a77,0xeab381]
+  const bands=[0x246965,0x503a57,0xa64223]
   for(let side=0;side<4;side++){
     const a=side*Math.PI/2,s=Math.sin(a),c=Math.cos(a)
     function row(x,y,z,w,h,d,color,geo){block(x*c+z*s,y,z*c-x*s,w,h,d,color,geo,a)}
@@ -43,15 +45,17 @@ export function world(scene){
         for(let j=0;j<n;j++){
           const z=r+(j+.5)/n,y=height({x,z})
           const width=Math.abs(x)===r?.5:1
-          row(x* (Math.abs(x)===r?1-.25/r:1),(y-1)/2,z,width,y+1,1/n)
+          row(x* (Math.abs(x)===r?1-.25/r:1),(y-1)/2,z,width,y+1,1/n,sandstone[Math.round(y/2)])
           if(ramp){
             row(x,y-.032,z-.169,1,.054,.037,0xffcd8d)
             row(x,y+.002,z+.143,1,.007,.046,0x935338)
           }
           if(!ramp&&r===edge){
             row(x,y-.18,z-.52,width,.14,.11,gold)
-            row(x,y-1,z-.51,width*.47,.76,.12,red,petal)
-            row(x,y-1,z-.56,width*.29,.49,.1,gold,petal)
+            row(x,y-1,z-.51,width*.67,1.21,.12,bands[y/2-1],petal)
+            row(x,y-1,z-.56,width*.39,.72,.1,gold,petal)
+            row(x,y-.36,z-.52,width,.11,.1,bands[y/2-1])
+            row(x,y-1.73,z-.52,width,.16,.1,bands[y/2-1])
           }
           if(!ramp&&r===4){
             row(x,.012,z-.4,width,.04,.15,0x397b71)
@@ -96,7 +100,16 @@ export function world(scene){
       row(i,15.4,22.5,.58,1.6,.58,gold,spike)
       row(i,14.87,22.5,.96,.27,.96,gold,cyl)
     }
-    for(let i=-36;i<36;i+=3)row(i,0,35+Math.random()*10,8,10+Math.random()*20,8,0x975841,spike)
+    // A distant roofline behind the arcade.
+    for(let i=-36;i<36;i+=5){
+      const z=37+Math.random()*8,h=5+Math.random()*4
+      row(i,h*.5,z,6,h,5,red)
+      row(i,h,z,6.4,.38,5.4,gold)
+      if(i%2){
+        row(i,h,z,4,4.4,4,red,dome)
+        row(i,h+2.44,z,.46,.94,.46,gold,spike)
+      }
+    }
   }
   for(const p of pillars){
     const {x,z}=p,y=height(p)
@@ -117,7 +130,11 @@ export function world(scene){
     }
     for(const [h,w] of [[.15,1.45],[.4,1.18],[.72,1],[2.3,1],[2.58,1.2],[2.86,1.52],[3.12,1.26]])
       block(x,y+h,z,w,.21,w,gold)
-    block(x,y+3.29,z,1.18,1.35,1.18,red,dome)
+    const pigment=bands[y/2]
+    for(const h of [.57,2.45,2.99])block(x,y+h,z,1.14,.15,1.14,pigment,cyl)
+    block(x,y+3.22,z,1.48,.11,1.48,red)
+    block(x,y+3.29,z,1.18,1.35,1.18,pigment,dome)
+    block(x,y+3.84,z,.57,.14,.57,gold,cyl)
     block(x,y+4,z,.34,.68,.34,gold,spike)
   }
   for(const [geo,items] of batches){
