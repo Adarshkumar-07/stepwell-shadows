@@ -67,14 +67,16 @@ function hunter(part){
     part(tube,leather,s*.13,1.15,.24,.12,.65,.063,0,0,-s*.49)
   }
   part(gem,gold,0,.93,.33,.21,.24,.08)
+  for(let j=0;j<4;j++)part(ball,j%2?0xbd2432:0x86162a,0,1.32+j*.066,0,.98-j*.08,.25,.79,j*.04,0,.11*(j-1))
+  part(gem,gold,0,1.39,-.4,.2,.25,.07)
+}
+function hood(part){
   part(ball,red,0,1.72,0,.72,.85,.71)
   part(ball,red,0,1.92,-.083,.57,.39,.53,-.46)
   part(torus,bronze,0,1.62,-.129,.67,.49,.73,1.27)
   part(ball,dark,0,1.69,.217,.52,.54,.37)
   part(torus,gold,0,1.69,.255,.53,.58,.51)
   for(const s of [-1,1])part(ball,trim,s*.09,1.73,.39,.078,.028,.019)
-  for(let j=0;j<4;j++)part(ball,j%2?0xbd2432:0x86162a,0,1.32+j*.066,0,.98-j*.08,.25,.79,j*.04,0,.11*(j-1))
-  part(gem,gold,0,1.39,-.4,.2,.25,.07)
 }
 function cloak(part){
   const rows=[[-1.13,.64,.27,-.33],[-.86,.55,.32,-.21],[-.35,.47,.35,-.095],[0,.43,.31,-.02]]
@@ -114,6 +116,13 @@ export function actor(scene,guard){
     body.add(m);pieces.push(m);return m
   }
   joint('torso',guard?guardian:hunter,0,0,0)
+  if(!guard){
+    // Yaw first so the forward lean never becomes a backward tilt on turns.
+    body.rotation.order='YXZ'
+    const head=joint('hood',hood,0,0,0)
+    head.rotation.x=.12
+    head.position.set(0,1.55*(1-Math.cos(.12)),-1.55*Math.sin(.12))
+  }
   const cape=!guard&&joint('cloak',cloak,0,1.36,-.08)
   const legs=[],arms=[]
   for(const s of [-1,1]){
@@ -154,13 +163,22 @@ export function actor(scene,guard){
   const glow=halo(body,0xff631b,guard?1.18:1.95)
   glow.position.set(0,guard?1.85:1,guard?.48:-.73)
   body.scale.setScalar(guard?1.14:1)
-  let phase=0,stride=0,frozen=false,previous
+  let phase=0,stride=0,frozen=false,previous,heading=Math.PI
   function pose(p,a,walk,dt,cast=0,awake=1){
     mirror.visible=cast>0;mirror.scale.setScalar(cast)
     const ice=p.state==='frozen',chase=p.state==='chase'
     if(ice!==frozen){
       for(const m of pieces)m.material=ice?gilded:material
       frozen=ice
+    }
+    if(!guard){
+      // Actual horizontal motion respects wall slides and ignores stale aim input.
+      const dx=p.x-root.position.x,dz=p.z-root.position.z
+      if(previous!==p)heading=Math.PI
+      const moving=previous===p&&walk>.04&&dx*dx+dz*dz>1e-10
+      if(moving)heading=Math.atan2(dx,dz)
+      else walk=0
+      if(!cast||previous!==p)a=heading
     }
     root.position.set(p.x,height(p),p.z)
     if(previous!==p){body.rotation.y=a;phase=stride=0;previous=p}
@@ -171,6 +189,7 @@ export function actor(scene,guard){
     glow.material.opacity=guard?(chase?1:.56)*awake:cast
     if(ice)return
     stride=T.MathUtils.damp(stride,Number(walk||0),12,dt)
+    if(!guard&&stride<.001)stride=phase=0
     phase+=dt*(guard?(chase?8:4.5):11)*stride
     const swing=Math.sin(phase)*stride
     body.rotation.x=p.wind>0?-.16:(chase?.21:.08)*stride+(1-awake)*.36
@@ -178,7 +197,9 @@ export function actor(scene,guard){
     body.position.y=Math.abs(swing)*.098-(1-awake)*.5
     for(let i=0;i<2;i++){
       legs[i].rotation.x=swing*(i?1:-1)*.74
-      arms[i].rotation.x=swing*(i?-1:1)*.52-(i?cast*1.85:0)-(p.wind>0?1.87:chase?.62:0)
+      const swingArm=swing*(i?-1:1)*.52
+      arms[i].rotation.x=guard?swingArm-(p.wind>0?1.87:chase?.62:0)
+        :T.MathUtils.lerp(swingArm,-1.63,i?cast:0)
     }
     if(cape){cape.rotation.x=stride*.35+cast*.12;cape.rotation.z=swing*.14}
   }

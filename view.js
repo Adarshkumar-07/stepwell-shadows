@@ -77,8 +77,11 @@ export function draw(g,a,walk,dt,title,film,still=false){
   guidance(g,t,!film&&!title,radius)
   animate(t,g,light)
   arch.visible=win||!!shot?.gate
-  const cast=win?1:Math.min(1,g.flash*6)
-  hunter(p,a,walk,dt,cast)
+  const pulse=film?0:Math.max(0,g.flash)
+  const cast=win?1:T.MathUtils.smoothstep(pulse,0,.14)*T.MathUtils.smoothstep(.35-pulse,0,.08)
+  const focus=win?seal:g.beam
+  const facing=cast&&focus?Math.atan2(focus.x-p.x,focus.z-p.z):a
+  hunter(p,facing,walk,dt,cast)
   exit.visible=g.relics.every(r=>r.got)
   exit.scale.setScalar(win?Math.max(.1,radius):1.7)
   gems.forEach((m,i)=>{
