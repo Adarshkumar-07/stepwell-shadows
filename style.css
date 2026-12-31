@@ -168,3 +168,7 @@ section button{padding:9px}
 h1{font-size:12vh}
 #card{gap:1px}
 }
+#medals{margin:-12px auto 18px;font:clamp(11px,3.55vw,14px) Georgia;color:#ffe6a6;white-space:pre}
+@media(max-height:520px){
+#medals{margin:0 auto 6px;font-size:12px}
+}

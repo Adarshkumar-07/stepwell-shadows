@@ -67,7 +67,7 @@ const spots=new Map(rings.map(r=>[r,[...reachable].filter(p=>radius(p)===r&&
 function pick(list){return list[Math.floor(Math.random()*list.length)]}
 export const modes={
   Explorer:{hp:5,awareness:.75,wind:.97,recharge:1.4,pace:5.4,stages:[1,1,1]},
-  Keeper:{hp:3,awareness:1.18,wind:.78,recharge:2,pace:4.55,stages:[2,2,3]},
+  Keeper:{hp:3,awareness:1.08,wind:.86,recharge:1.8,pace:4.55,stages:[2,2,3]},
   Eclipse:{hp:2,awareness:1.38,wind:.66,recharge:2.6,pace:4.4,stages:[2,3,4]}
 }
 export const seal={x:0,z:0}
@@ -80,12 +80,20 @@ function trial(i,count){
   const options=ring.filter(p=>i===0|| (i===1?offset(p)>5.5:
     dist(p,gate)>9&&ring.some(q=>offset(q)<1.45&&dist(q,p)>=2&&dist(q,p)<=6&&clear(q,p))))
   const path=[pick(options)]
+  // Alternate a cross-well trip with a shorter flank on multi-stage routes.
+  // Keep Water posts far apart so their patrols remain separate.
+  const flankFirst=i>0&&count>2&&Math.random()<.5
   while(path.length<count){
     const unused=options.filter(q=>!path.includes(q))
     const far=unused.filter(q=>dist(q,path.at(-1))>=rings[i]*1.55)
-    path.push(pick(far.length?far:unused))
+    const flank=unused.filter(q=>{
+      const d=dist(q,path.at(-1))/rings[i]
+      return d>=1&&d<1.55
+    })
+    const sideTrip=i>0&&count>2&&((path.length%2===1)===flankFirst)
+    path.push(pick(sideTrip&&flank.length?flank:far.length?far:unused))
   }
-  return {...path[0],path,index:0,kind:names[i],got:false}
+  return {...path[0],path,index:0,kind:names[i],got:false,misses:0}
 }
 export function start(mode='Keeper'){
   const rules=modes[mode]
@@ -103,6 +111,13 @@ export function start(mode='Keeper'){
     phase:0,flash:0,charge:1,alarms:0,saves:0,freezes:0,shade:0,vx:0,vz:0}
 }
 export const phases=['Dawn','Rising tension','Eclipse','Final seal']
+// Independent victory challenges, never part of rank or progression.
+export const medalGoals=['No alarms','No hits','≤90s']
+export function medals(g){
+  if(g.end!=='victory')return []
+  const earned=[g.alarms===0,g.hp===g.rules.hp,g.time>=90]
+  return medalGoals.filter((_,i)=>earned[i])
+}
 export function score(g){
   const progress=g.relics.reduce((sum,r)=>sum+(r.got?1:r.index/r.path.length),0)
   const bonus=g.end==='victory'?2000+g.time*20+1500*g.hp/g.rules.hp+Math.max(0,1500-300*g.alarms):0
@@ -138,14 +153,15 @@ export function sightRay(e,a,length){
 }
 function patrol(g,e){
   // Rotate between shrine approaches and stairs without tracking the player.
+  // Each Water warden returns to its own post between distractions.
+  if(e.post&&!g.relics[0].got){
+    const close=spots.get(6).filter(p=>dist(p,e.post)<=2&&dist(p,e)>.75)
+    return pick(close)||e.post
+  }
   const shrine=g.relics[rings.indexOf(e.r)]
   if(!shrine.got&&dist(shrine,e)>6&&Math.random()<.42){
     const flank=spots.get(e.r).filter(p=>dist(p,shrine)>=3&&dist(p,shrine)<=5)
     if(flank.length)return pick(flank)
-  }
-  if(e.post&&!g.relics[0].got){
-    const close=spots.get(6).filter(p=>dist(p,e.post)<=2&&dist(p,e)>.75)
-    return pick(close)||e.post
   }
   const nearby=spots.get(e.r).filter(q=>dist(q,e)>4&&dist(q,gate)>4)
   const busy=nearby.filter(q=>Math.min(Math.abs(q.x),Math.abs(q.z))%5===0&&
@@ -171,6 +187,7 @@ export function objective(g,a){
     (light.x-g.p.x)*Math.sin(a)+(light.z-g.p.z)*Math.cos(a)>.9*d)return light
 }
 function restore(g,r){
+  r.misses=0
   g.beam={x:r.x,z:r.z}
   g.flash=.35
   if(r.index+1===r.path.length){
@@ -180,6 +197,7 @@ function restore(g,r){
     Object.assign(r,r.path[++r.index])
     tell(g,r.kind+' · Next shrine marked')
   }
+  return true
 }
 export function target(g,a){
   const r=objective(g,a)
@@ -193,7 +211,7 @@ export function shine(g,a){
   const r=objective(g,a)
   if(r===seal){
     g.end='victory'
-    return
+    return true
   }
   if(r===g.relics[0]){
     const e=warden(g)
@@ -217,6 +235,7 @@ export function shine(g,a){
   state(e,'frozen',6)
   g.beam=e;g.mirror=7;g.flash=.35;g.freezes++
   tell(g,'Petrified  ·  6 seconds')
+  return true
 }
 export const landing=a=>({x:3.6*Math.sin(a),z:3.6*Math.cos(a)})
 export function shore(p){

@@ -1,6 +1,6 @@
-import {actionable} from './feedback.js'
+import {actionable,nearbyShrine,retryHint} from './feedback.js'
 import {configure,sceneAudio,resultAudio,audioFrame,interaction,fx,say,introPending} from './sound.js'
-import {landing,lureAim,start,tick,shine,toss,range,phases,rank,ready,sunlit,target,dist,complete,score,warden,shadeGoal,unseen,objective,seal} from './game.js'
+import {landing,lureAim,start,tick,shine,toss,range,phases,gate,medalGoals,medals,rank,ready,sunlit,target,dist,complete,score,warden,shadeGoal,unseen,objective,seal} from './game.js'
 import {sequence} from './cinema.js'
 import {draw,aim,quality} from './view.js'
 const $=s=>document.querySelector(s)
@@ -28,8 +28,14 @@ syncFullscreen()
 $('#mix').onclick=()=>$('#mixer').showModal()
 $('#closeMix').onclick=()=>$('#mixer').close()
 const difficulty=$('#difficulty')
-const records={}
+const records={},collections={}
+let firstRun=true
 for(const option of difficulty.options){
+  collections[option.value]=new Set()
+  try{
+    const saved=JSON.parse(localStorage['medals:'+option.value]||'[]')
+    collections[option.value]=new Set(saved)
+  }catch{}
   try{records[option.value]=Number(localStorage['keeper:'+option.value])||0}catch{}
 }
 difficulty.onchange=()=>screen('title')
@@ -88,6 +94,14 @@ function screen(next){
   const best=records[difficulty.value]||0
   const total=score(g)
   $('#card').hidden=!result
+  $('#medals').hidden=!win
+  if(win){
+    const earned=medals(g),all=collections[g.mode]
+    for(const name of earned)all.add(name)
+    try{localStorage['medals:'+g.mode]=JSON.stringify([...all])}catch{}
+    $('#medals').textContent='Medals · '+medalGoals.map(name=>
+      (earned.includes(name)?'◆ ':'◇ ')+name).join('  ')
+  }
   $('#level').hidden=!title
   if(result){
     const rows=[[win?'Elapsed':'Survived',(180-g.time).toFixed(1)+' s'],['Restored',g.relics.filter(r=>r.got).length+' / 3'],['Petrified',g.freezes],['Detections',g.alarms],['Difficulty',g.mode],['Score',total+' · '+rank(g)]]
@@ -104,10 +118,15 @@ function screen(next){
   $('#primary').textContent=title?'Enter the well':help&&step<3?'Next  →':help?'Begin hunt':pause?'Resume':'Play again'
   $('#secondary').textContent=title?'How to play':help&&step?'Back':'Title screen'
   $('small').textContent=help?(step+1)+' / 4':result&&win&&total>best?'New best · '+total+(best?' (+'+(total-best)+')':''):best?'Best · '+best+(result?' · '+(total-best)+' pts':''):result?'No completed run yet':''
+  if(title&&best)$('small').textContent+=' · Medals '+collections[difficulty.value].size+'/3'
 }
 $('#primary').onclick=()=>{
   if(mode==='help'&&step<3){step++;screen('help');return}
-  if(mode!=='pause'){g=start(difficulty.value);angle=Math.PI;aimed=false}
+  if(mode!=='pause'){
+    g=start(difficulty.value);angle=Math.PI;aimed=false
+    g.introHint=firstRun&&!records[g.mode]
+    firstRun=false
+  }
   last=performance.now()
   if(mode==='title'||mode==='help')begin('intro')
   else screen('play')
@@ -119,11 +138,19 @@ $('#secondary').onclick=()=>{
 }
 function cast(){
   const previous=g.flash
-  shine(g,angle)
+  const shrine=nearbyShrine(g,objective(g,angle))
+  if(!shine(g,angle)&&shrine&&dist(g.p,shrine)<=(shrine.kind==='Light'?7:2.5)){
+    shrine.misses++
+    // Replace generic mirror errors with live, stage-specific guidance.
+    g.notice=0
+  }
   if(previous<=0||g.end)interaction(g,'mirror')
 }
 function throwStone(){
-  if(g.stone<=0){toss(g,angle);interaction(g,'stone')}
+  if(g.stone>0)return
+  const water=g.relics[0]
+  if(!water.got&&dist(g.p,water)<10&&!lureAim(g,landing(angle)))water.misses++
+  toss(g,angle);interaction(g,'stone')
 }
 function pause(){if(mode==='play')screen('pause');else if(mode==='pause')screen('play')}
 $('#pause').onclick=pause
@@ -169,33 +196,40 @@ hud.onpointermove=e=>{
   else if(e.pointerId===drag?.pointerId&&Math.hypot(e.clientX-drag.clientX,e.clientY-drag.clientY)>6)angle=Math.atan2(e.clientX-drag.clientX,e.clientY-drag.clientY)
 }
 hud.onlostpointercapture=e=>{if(e.pointerId===drag?.pointerId)drag=null}
+const terraces={Light:'Upper',Water:'Pool',Shadow:'Middle'}
 function hint(){
   const key=touch.matches?'Tap sun':'Q'
   const action=objective(g,angle)
   if(complete(g))return action===seal?key+' · Seal the pool even in shade':'Reach the inner terrace · Seal the pool'
-  const nearest=action||g.relics.filter(r=>!r.got).sort((a,b)=>dist(a,g.p)-dist(b,g.p))[0]
+  const nearest=nearbyShrine(g,action)
+  if(g.introHint&&g.time>175&&dist(g.p,gate)<.2)
+    return (touch.matches?'Left stick':'WASD')+' to move · Follow any map gem'
   const d=dist(nearest,g.p)
   if((d>7&&nearest.kind!=="Water")||d>=10){
     const direction=Math.round(Math.atan2(nearest.x-g.p.x,g.p.z-nearest.z)*4/Math.PI)
-    return '↑↗→↘↓↙←↖'[(direction+8)%8]+' '+nearest.kind+' · '+Math.ceil(d)+' m'+(g.mode==='Explorer'?' · Follow the map':'')
+    return '↑↗→↘↓↙←↖'[(direction+8)%8]+' '+nearest.kind+' · '+Math.ceil(d)+' m · '+terraces[nearest.kind]
   }
+  const retry=action&&actionable(g,action)?null:retryHint(g,nearest,touch.matches)
   if(nearest.kind==='Water'){
     const e=warden(g)
-    if(e?.state==='frozen')return 'Wait for the cyan guard to awaken'
+    if(e?.state==='frozen')return 'Frozen guards ignore ripples · Wait for thaw'
     if(e?.state==='investigate'&&e.sound){
       const time=e.timer.toFixed(1)+'s · '
       if(e.lured&&dist(e,nearest)>=3)return time+(d<=1.65?key+' to restore Water':'Guard clear · Reach cyan')
       return time+(e.timer>3?'Guard following ripple':'If blocked, aim farther across')
     }
     if(g.stone>7.4)return 'Stone in flight'
-    if(g.stone>0)return 'Re-aim across pool · '+Math.ceil(g.stone)+'s'
+    if(g.stone>0)return 'Stone ready in '+Math.ceil(g.stone)+'s · Aim across the pool'
+    if(retry&&!lureAim(g,landing(angle)))return retry
+    if(retry)return (touch.matches?'Tap stone':'E')+' first · Use the mirror when the guard leaves'
     return lureAim(g,landing(angle))?(touch.matches?'Tap stone':'E')+' · Distract the cyan guard':
       (touch.matches?'Drag right side':'Move mouse')+' · Aim at cyan water'
   }
+  if(retry)return retry
   if(nearest.kind==='Shadow'){
     if(!unseen(g))return 'Shadow · Lose all suspicion'
     if(sunlit(g))return 'Shadow · Leave the golden band'
-    if(g.shade<shadeGoal(g))return 'Walk unseen in shade · '+(shadeGoal(g)-g.shade).toFixed(1)+' m left'
+    if(g.shade<shadeGoal(g))return 'Walk unseen in shade · '+(Math.ceil((shadeGoal(g)-g.shade)*10)/10)+' m left'
     return d<=1.65?key+' · Restore Shadow':'Stay in shade · Reach violet'
   }
   if(d>6.25)return 'Light · Approach within 6 m'
@@ -203,7 +237,7 @@ function hint(){
   if(!sunlit(g))return 'Light · Find a golden band'
   if(g.mirror>0)return 'Light · Mirror ready in '+Math.ceil(g.mirror)+'s'
   if(!ready(g))return 'Light · Charge in sunlight'
-  return action===nearest?key+' · Reflect into Light':'Aim at gold · Keep a clear path'
+  return action===nearest?key+' · Reflect into Light':(touch.matches?'Drag to aim':'Aim')+' at gold · Wait for the ring'
 }
 function status(){
   const t=Math.ceil(g.time),count=g.relics.filter(r=>r.got).length
