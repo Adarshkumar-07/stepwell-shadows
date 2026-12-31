@@ -15,7 +15,8 @@ g.p={x:0,z:20}
 Object.assign(e,{x:0,z:19,angle:0})
 advance(g,20)
 assert(e.alert>0&&e.alert<1)
-advance(g,74)
+// Start turning at wind-up onset, independent of randomized attack duration.
+for(let i=0;i<90&&!e.wind;i++)advance(g,1)
 assert.equal(e.state,'chase')
 assert(e.wind>0&&g.hp===3)
 advance(g,15,1,0)
