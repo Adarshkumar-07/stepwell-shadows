@@ -1,3 +1,4 @@
+import {sequence} from './cinema.js'
 import assert from 'node:assert/strict'
 import {start,tick,shine,toss,move,route,dist,height,gate} from './game.js'
 const advance=(g,n,x=0,z=0)=>{for(let i=0;i<n;i++)tick(g,1/60,x,z)}
@@ -62,3 +63,22 @@ for(let run=0;run<100;run++){
   assert.equal(g.end,'victory')
 }
 console.log('Gameplay checks passed')
+
+// Sampling or cancelling a cinematic must never advance the simulation.
+for(const [kind,duration] of [['intro',6],['victory',3.2],['defeat',2.35]]){
+  for(const still of [true,false]){
+    const game=start(),before=structuredClone(game)
+    const film=sequence(kind,game,still)
+    const initial=film.shot.y
+    assert.equal(film.advance(duration-.01),false)
+    if(still)assert.equal(film.shot.y,initial)
+    assert.equal(film.advance(.02),true)
+    if(!still&&kind==='intro')assert.equal(film.shot.awake,1)
+    film.stop()
+    const skipped=sequence(kind,game,still)
+    skipped.advance(.05)
+    skipped.stop()
+    assert.deepEqual(game,before)
+  }
+}
+console.log('Cinematic timing and isolation checks passed')

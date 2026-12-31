@@ -1,26 +1,20 @@
 import * as T from 'three'
-import {world,actor,mesh} from './art.js'
+import {actor} from './actors.js'
+import {lighting} from './lighting.js'
+import {halo} from './materials.js'
+import {world,gateArch,mesh} from './art.js'
 import {height,gate,target,stairs} from './game.js'
 const canvas=document.querySelector('#world')
 const renderer=new T.WebGLRenderer({canvas,antialias:!matchMedia('(pointer:coarse)').matches})
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(49,1,.1,150)
-function resize(){
-  camera.aspect=innerWidth/innerHeight
-  camera.updateProjectionMatrix()
-  renderer.setPixelRatio(Math.min(devicePixelRatio,1.4,Math.sqrt(2000000/(innerWidth*innerHeight))))
-  renderer.setSize(innerWidth,innerHeight)
-}
-resize();addEventListener('resize',resize)
-const sun=new T.DirectionalLight(0xffdeab,2.2)
-sun.position.set(-15,18,-8)
-const sky=new T.HemisphereLight(0xfff4eb,0xba8c98,1.6)
-scene.add(sun,sky)
-scene.background=new T.Color(0xffcb92)
-scene.fog=new T.FogExp2(0xf6b082,.024)
+const arch=gateArch(scene)
 const animate=world(scene),hunter=actor(scene,false)
+const lights=lighting(scene,renderer,camera)
+export const quality=lights.quality
 const guards=Array.from({length:4},()=>actor(scene,true))
 const diamond=new T.OctahedronGeometry()
 const gems=[0,1,2].map(()=>mesh(scene,diamond,0xffeb60,0,0,0,.54,.94,.54))
+const glints=gems.map(m=>halo(m,0xff9d20,4.6))
 const markers=guards.map(()=>mesh(scene,diamond,0xff4726,0,0,0,.19,.45,.19,false))
 const ring=new T.TorusGeometry(1,.045,5,40)
 function circle(color){
@@ -33,6 +27,10 @@ exit.position.set(0,4.1,20);exit.scale.setScalar(1.7)
 const rock=mesh(scene,diamond,0x383843,0,0,0,.2,.2,.2)
 const arrow=mesh(scene,new T.ConeGeometry(.23,.62,4),0xffee98,0,0,0,1,1,1,false)
 const beam=mesh(scene,new T.BoxGeometry(),0xfff9ac,0,0,0,.09,.09,1,false)
+const flash=halo(scene,0xffda58,3)
+const aura=mesh(beam,new T.BoxGeometry(),0xffb92d,0,0,0,3.6,3.6,1,false)
+Object.assign(aura.material,{transparent:true,opacity:.28,depthWrite:false,blending:T.AdditiveBlending})
+const ripples=[circle(0x80fffe),circle(0xdaffff)]
 const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0)),point=new T.Vector3()
 export function aim(p,x,y){
   ray.setFromCamera({x:2*x/innerWidth-1,y:1-2*y/innerHeight},camera)
@@ -41,7 +39,7 @@ export function aim(p,x,y){
   return Math.atan2(point.x-p.x,point.z-p.z)
 }
 const ctx=document.querySelector('#map').getContext('2d')
-const colors={frozen:'#62fffa',investigate:'#70bfff',patrol:'#fc9061',chase:'#ff2828',return:'#fc9061'}
+const colors={frozen:'#ffce55',investigate:'#70bfff',patrol:'#fc9061',chase:'#ff2828',return:'#fc9061'}
 function map(g,a){
   ctx.clearRect(0,0,180,180)
   ctx.setTransform(4,0,0,4,90,90)
@@ -62,35 +60,51 @@ function map(g,a){
   dot({x:g.p.x+Math.sin(a)*2,z:g.p.z+Math.cos(a)*2},'white',.4)
   ctx.resetTransform()
 }
-let t=0,wasTitle=true
-export function draw(g,a,walk,dt,title){
-  t+=dt;animate(t)
-  const p=g.p,y=height(p),light=g.time/180
-  sun.intensity=2.35*light;sky.intensity=.95+light*.8
-  scene.fog.color.set(0x47375f).lerp(scene.background,light*.8)
-  hunter(p,a,walk,dt)
-  exit.visible=g.relics.every(r=>r.got)
+let t=0,previousMenu=null,resetCamera=true
+const follow=new T.Vector3(),escape=new T.Vector3()
+export function draw(g,a,walk,dt,title,film,still=false){
+  t+=dt
+  const shot=film?.shot,win=film?.kind==='victory',opening=film?.kind==='intro'
+  const p=g.p,y=height(p),light=(g.time/180)*(1-(shot?.cover||0))
+  animate(t,g,light)
+  arch.visible=win||!!shot?.gate
+  const cast=Math.min(1,Math.max(0,(g.mirror-6.34)*4))
+  if(win){
+    escape.set(p.x*(1-shot.escape),4,T.MathUtils.lerp(p.z,26,shot.escape))
+    hunter(escape,0,1,dt)
+  }else hunter(p,a,walk,dt,cast)
+  exit.visible=!film&&g.relics.every(r=>r.got)
   gems.forEach((m,i)=>{
     const r=g.relics[i]
-    m.visible=!r.got;m.position.set(r.x,height(r)+1.3+.2*Math.sin(t*3),r.z)
+    if(m.userData.relic!==r){m.userData.relic=r;m.userData.start=null}
+    if(r.got&&m.userData.start===null)m.userData.start=t
+    const u=r.got?Math.min(1,(t-m.userData.start)*1.8):0
+    m.visible=u<1
+    m.position.set(r.x,height(r)+1.3+.2*Math.sin(t*3)+u*1.8,r.z)
+    m.scale.set(.39,.76,.39).multiplyScalar(1-.95*u)
+    glints[i].material.opacity=.77+.19*Math.sin(t*4)
+    glints[i].scale.setScalar(5+u*18)
     m.rotation.y=t*2;m.material.emissive.set(0xef9300)
   })
   g.guards.forEach((e,i)=>{
-    guards[i](e,e.angle,e.walk,dt)
+    guards[i](e,opening?0:e.angle,!film&&e.walk,dt,0,shot?.awake??1)
     const m=markers[i]
-    m.position.set(e.x,height(e)+3,e.z);m.material.color.set(colors[e.state])
-    m.visible=!title
+    m.position.set(e.x,height(e)+3.42,e.z);m.material.color.set(colors[e.state])
+    const chase=e.state==='chase'
+    m.scale.y=chase?.58+.14*Math.sin(t*12):.29
+    m.visible=!title&&!film&&e.state!=='patrol'&&e.state!=='return'
   })
   const e=target(g,a)
-  lock.visible=!!e&&!title&&g.mirror<=0
+  lock.visible=!!e&&!film&&!title&&g.mirror<=0
   if(e)lock.position.set(e.x,height(e)+.24,e.z)
-  arrow.visible=!title
+  arrow.visible=!title&&!film
   arrow.position.set(p.x+Math.sin(a)*1.25,y+.92,p.z+Math.cos(a)*1.25)
   arrow.rotation.set(Math.PI/2,a,0,'YXZ')
-  beam.visible=g.mirror>6.66
+  flash.visible=beam.visible=!film&&g.mirror>6.66
   if(beam.visible){
     const b=g.beam,v=new T.Vector3(b.x,height(b)+1,b.z)
-    beam.position.set(p.x,y+1,p.z)
+    flash.position.copy(v)
+    hunter.mirror.getWorldPosition(beam.position)
     beam.scale.z=beam.position.distanceTo(v)
     beam.position.lerp(v,.5);beam.lookAt(v)
   }
@@ -103,15 +117,31 @@ export function draw(g,a,walk,dt,title){
   if(wave.visible){
     wave.position.set(g.drop.x,-.11,g.drop.z);wave.scale.setScalar((7.4-g.stone)*2)
   }
-  if(title){
-    camera.position.set(11+Math.sin(t*.17)*3,13,20)
-    camera.lookAt(-8,2,2)
+  ripples.forEach((m,i)=>{
+    const u=(7.4-g.stone)*2-(i+1)*.61
+    m.visible=wave.visible&&u>0
+    if(m.visible){m.position.copy(wave.position);m.scale.setScalar(u)}
+  })
+  if(film){
+    camera.position.set(shot.x,shot.y,shot.z)
+    camera.lookAt(shot.tx,shot.ty,shot.tz)
+  }else if(title){
+    const narrow=camera.aspect<1
+    const drift=still?0:Math.sin(t*.19)
+    camera.position.set(.38+drift*.25,narrow?7.2:6.65,narrow?27:26.35)
+    camera.lookAt(narrow?0:-Math.min(10,5.42*camera.aspect),narrow?6.3:6.25,0)
   }else{
-    const d=camera.aspect<.8?1.28:1
-    camera.position.lerp(new T.Vector3(p.x,y+12*d,p.z+9*d),wasTitle?1:1-Math.exp(-dt*10))
-    camera.rotation.set(-.88,0,0)
+    const d=camera.aspect<.8?1.25:1
+    follow.set(p.x,y+10*d,p.z+8*d)
+    camera.position.lerp(follow,resetCamera||still?1:1-Math.exp(-dt*10))
+    camera.rotation.set(-.806,0,0)
     map(g,a)
   }
-  wasTitle=title
+  // The menu only moves the camera. Reuse its shadow map until a pose changes.
+  renderer.shadowMap.autoUpdate=!title
+  if(title&&previousMenu!==g)renderer.shadowMap.needsUpdate=true
+  previousMenu=title?g:null
+  resetCamera=title||!!film
+  lights.update(t,dt,light,1-light)
   renderer.render(scene,camera)
 }
