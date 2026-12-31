@@ -5,7 +5,7 @@ import {soft,stone} from './materials.js'
 function horizon(scene){
   const film=new T.ShaderMaterial({
     side:T.BackSide,depthWrite:false,
-    uniforms:{day:{value:1},clock:{value:0},cover:{value:0}},
+    uniforms:{day:{value:1},clock:{value:0},cover:{value:0},restore:{value:0}},
     vertexShader:`varying vec3 dir;
       varying vec4 screenPos;
       varying vec3 disc;
@@ -16,19 +16,19 @@ function horizon(scene){
     fragmentShader:`varying vec3 dir;
     varying vec4 screenPos;
     varying vec3 disc;
-    uniform float day,clock,cover;
+    uniform float day,clock,cover,restore;
     void main(){
       vec3 d=normalize(dir);
       vec2 delta=(screenPos.xy/screenPos.w-disc.xy)*vec2(disc.z,1.)*.455;
       float a=atan(delta.y,delta.x);
       float dist=length(delta);
       float ray=.9+.07*sin(a*13.+clock*.16)+.04*sin(a*55.-clock*.2)+.03*sin(a*108.);
-      vec3 gradient=mix(vec3(1.9,.61,.17),vec3(.034,.143,.23),smoothstep(.08,.49,d.y));
+      vec3 gradient=mix(vec3(1.94,.62,.19),vec3(.017,.108,.19),smoothstep(.06,.38,d.y));
       vec3 color=mix(vec3(.034,.034,.12),gradient,day);
       color+=vec3(1.,.49,.097)*(.024/(dist*dist+.003))*ray*(.21+.79*day);
       color+=vec3(5.,3.,1.5)*exp(-abs(dist-.088)*103.)*ray;
       float moon=length(delta.xy-vec2(.016,-.006)*(1.-cover));
-      color=mix(color,vec3(.013,.009,.021)+vec3(.09,.02,.004)*pow(min(1.,moon/.085),6.),1.-smoothstep(.083,.085,moon));
+      color=mix(color,vec3(.013,.009,.021)+vec3(.09,.02,.004)*pow(min(1.,moon/.085),6.),(1.-restore)*(1.-smoothstep(.083,.085,moon)));
       gl_FragColor=vec4(color,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -36,9 +36,9 @@ function horizon(scene){
   })
   const dome=new T.Mesh(new T.SphereGeometry(105,32,20),film)
   dome.renderOrder=5;scene.add(dome)
-  return (camera,t,day,cover)=>{
+  return (camera,t,day,cover,restore)=>{
     dome.position.copy(camera.position)
-    film.uniforms.day.value=day;film.uniforms.clock.value=t;film.uniforms.cover.value=cover
+    film.uniforms.restore.value=restore;film.uniforms.day.value=day;film.uniforms.clock.value=t;film.uniforms.cover.value=cover
   }
 }
 
@@ -110,9 +110,9 @@ export function lighting(scene,renderer,camera){
   }
   addEventListener('resize',resize)
   quality('auto')
-  function update(t,dt,day,cover){
-    sky(camera,t,day,cover)
-    sun.intensity=.24+day*4.25
+  function update(t,dt,day,cover,restore){
+    sky(camera,t,day,cover,restore)
+    sun.intensity=.24+day*4.25+Math.sin(restore*Math.PI)*2.5
     scene.environmentIntensity=.12+.25*day
     fill.intensity=1.16+.22*day
     fill.color.set(0xbddaff).lerp(dusk,(1-day)*.58)

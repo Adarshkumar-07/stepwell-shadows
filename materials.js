@@ -30,7 +30,7 @@ const relief=texture(256,(c,n)=>{
   c.strokeStyle='#413629a0';fractures(c,n)
   c.lineWidth=5;c.strokeStyle='#565656';c.strokeRect(0,0,n,n)
 })
-const albedo=texture(256,(c,n)=>{
+export const albedo=texture(256,(c,n)=>{
   c.drawImage(relief.image,0,0)
   c.fillStyle='#ffe3c0';c.globalCompositeOperation='screen';c.globalAlpha=.46;c.fillRect(0,0,n,n)
   c.globalCompositeOperation='source-over'
@@ -38,6 +38,12 @@ const albedo=texture(256,(c,n)=>{
     const x=Math.random()*n,y=Math.random()**4*60
     c.fillStyle=i%3?'#ffc378':'#7f5030'
     c.fillRect(x,i%2?y:n-y,2,1)
+  }
+  for(let j=0;j<17;j++){
+    c.fillStyle=j%2?'#571c1114':'#ffefd51d'
+    c.beginPath()
+    c.ellipse(Math.random()*n,Math.random()*n,16+Math.random()*80,1+Math.random()*5,-.17,0,7)
+    c.fill()
   }
   c.strokeStyle='#372015';c.lineWidth=2;c.strokeRect(0,0,n,n)
 },true)
@@ -80,17 +86,22 @@ export function lake(scene){
       float t=time*1.45;
       vec2 q=p+vec2(sin(p.y*4.+t),cos(p.x*3.-t))*.11;
       vec2 r=q-splash.xy;
-      float f=sin(q.x*15.+q.y*27.+t)+sin(q.y*34.-q.x*9.-t);
-      vec2 w=.04*vec2(cos(q.x*7.+t)+f,sin(q.y*9.-t)+f*1.6)
-        +normalize(r+.001)*.19*cos(length(r)*17.-splash.z*38.)*exp(-splash.z*2.);
+      float f=sin(q.x*12.+q.y*18.+t)+sin(q.y*24.-q.x*9.-t);
+      float front=length(r)-2.*splash.z;
+      vec2 w=.027*vec2(cos(q.x*7.+t)+f,sin(q.y*9.-t)+f*1.6)
+        +normalize(r+.001)*.24*cos(front*17.)*exp(-abs(front)*2.);
       vec3 n=normalize(vec3(w.x,1.,w.y));
       vec3 ray=reflect(normalize(pos-cameraPosition),n);
       float edge=smoothstep(1.2,4.3,max(abs(q.x),abs(q.y)));
       vec3 base=mix(vec3(.003,.115,.17),vec3(.014,.68,.52),edge);
-      float wall=smoothstep(.18,.48,ray.y+.1*sin(ray.x*39.));
-      vec3 sky=mix(vec3(.34,.13,.05),vec3(.65,.83,1.),wall);
-      vec3 col=mix(base,sky,.055+.52*pow(1.-abs(ray.y),3.));
-      col+=vec3(1.,.73,.32)*pow(max(0.,dot(ray,normalize(vec3(.25,.69,-.62)))),115.)*3.;
+      // Approximate the arcade in reflection space, without a second render pass.
+      float arch=abs(sin(ray.x*16.+ray.z*9.));
+      float wall=smoothstep(.32,.37,ray.y+.21*arch);
+      base+=vec3(.07,.23,.17)*pow(max(0.,1.-abs(f)),6.)*edge;
+      base+=vec3(.24,.58,.47)*exp(-abs(front)*10.);
+      vec3 sky=mix(vec3(.21,.065,.028),vec3(1.,.83,.51),wall);
+      vec3 col=mix(base,sky,.035+.55*pow(1.-abs(ray.y),2.));
+      col+=vec3(1.,.73,.32)*pow(max(0.,dot(ray,normalize(vec3(.25,.69,-.62)))),162.)*1.15;
       gl_FragColor=vec4(col*(.35+.65*day),1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>

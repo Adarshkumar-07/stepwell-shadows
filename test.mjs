@@ -1,6 +1,7 @@
+import {actionable} from './feedback.js'
 import {sequence,cues} from './cinema.js'
 import assert from 'node:assert/strict'
-import {landing,lureAim,trajectory,start,tick,shine,toss,sees,sunlit,rank,route,dist,height,gate} from './game.js'
+import {seal,objective,landing,lureAim,trajectory,start,tick,shine,toss,sees,sunlit,rank,route,dist,height,gate} from './game.js'
 const advance=(g,n,x=0,z=0)=>{for(let i=0;i<n;i++)tick(g,1/60,x,z)}
 let g=start()
 assert.equal(g.guards.length,4)
@@ -120,6 +121,7 @@ for(const mode of ['Explorer','Keeper','Eclipse'])for(let run=0;run<35;run++){
     trial.p={...post}
     advance(trial,1)
     shine(trial,0)
+    assert(!actionable(trial,water))
     assert(!water.got&&water.index===water.path.indexOf(post))
     trial.stone=0
     const aim=Math.atan2(-post.x,-post.z)
@@ -131,6 +133,7 @@ for(const mode of ['Explorer','Keeper','Eclipse'])for(let run=0;run<35;run++){
     const [x,y,z]=trajectory(trial.origin,trial.drop,1)
     assert(y===0&&dist({x,z},predicted)<1e-9)
     advance(trial,155)
+    assert(actionable(trial,water))
     assert(sentinel.lured&&dist(sentinel,post)>=3)
     shine(trial,0)
   }
@@ -147,7 +150,9 @@ for(const mode of ['Explorer','Keeper','Eclipse'])for(let run=0;run<35;run++){
     advance(trial,frames,-.55*sign,sign)
     advance(trial,frames,.55*sign,-sign)
     assert(!sunlit(trial))
+    assert(actionable(trial,shadow))
     trial.guards=[{state:'chase'}]
+    assert(!actionable(trial,shadow))
     shine(trial,0)
     assert(!shadow.got)
     trial.guards=[]
@@ -169,12 +174,17 @@ for(const mode of ['Explorer','Keeper','Eclipse'])for(let run=0;run<35;run++){
     assert(firing)
     trial.p=firing
     advance(trial,Math.ceil(60*trial.rules.recharge)+1)
-    shine(trial,Math.atan2(receiver.x-firing.x,receiver.z-firing.z))
+    const angle=Math.atan2(receiver.x-firing.x,receiver.z-firing.z)
+    assert.equal(objective(trial,angle),light)
+    assert(actionable(trial,light))
+    shine(trial,angle)
+    assert(!actionable(trial,light))
   }
   assert(light.got&&!trial.end,JSON.stringify([light,trial.msg,trial.time,trial.p]))
   trial.time=.1;trial.charge=0;trial.mirror=7
   trial.p={x:6,z:0}
   assert(!sunlit(trial))
+  assert(actionable(trial,seal))
   shine(trial,0)
   assert.equal(trial.end,'victory')
   const loss=start(mode)
@@ -205,13 +215,27 @@ for(const cue of cues){
 }
 intro.stop()
 
+const awakening=sequence('intro',start(),false)
+awakening.advance(cues[1].start+1.95)
+assert(awakening.shot.closeup&&!awakening.shot.awake)
+awakening.advance(1.3)
+assert.equal(awakening.shot.awake,1)
+awakening.advance(2.25)
+assert(!awakening.shot.closeup)
+awakening.stop()
+
 // Sampling or cancelling a cinematic must never advance the simulation.
 for(const [kind,duration] of [['intro',18.5],['victory',4],['defeat',2.35]]){
   for(const still of [true,false]){
     const game=start(),before=structuredClone(game)
     const film=sequence(kind,game,still)
     const initial=film.shot.y
-    assert.equal(film.advance(duration-.01),false)
+    if(kind==='victory'){
+      film.advance(1)
+      assert.equal(film.shot.escape,0)
+    }
+    assert.equal(film.advance(duration-.01-(kind==='victory'?1:0)),false)
+    if(kind==='victory')assert.equal(film.shot.escape,1)
     if(still)assert.equal(film.shot.y,initial)
     assert.equal(film.advance(.02),true)
     if(!still&&kind==='intro')assert.equal(film.shot.awake,1)
