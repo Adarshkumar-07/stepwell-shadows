@@ -113,6 +113,7 @@ function map(g,a){
 let t=0,previousMenu=null,resetCamera=true
 const follow=new T.Vector3()
 export function draw(g,a,walk,dt,title,film,still=false){
+  lights.resize()
   t+=dt
   const shot=film?.shot,win=film?.kind==='victory',opening=film?.kind==='intro'
   const p=g.p,y=height(p),light=Math.max(shot?.escape||0,(g.time/180)*(1-g.phase*.19)*(1-(shot?.cover||0)))
@@ -188,6 +189,16 @@ export function draw(g,a,walk,dt,title,film,still=false){
     m.visible=wave.visible&&u>0
     if(m.visible){m.position.copy(wave.position);m.scale.setScalar(u)}
   })
+  // Widen narrow views without distorting the authored landscape shots.
+  const portrait=1-T.MathUtils.smoothstep(camera.aspect,.48,1.25)
+  const fov=film?49+18*portrait:title?49+8*portrait:
+    49+12*portrait+4*T.MathUtils.smoothstep(camera.aspect,1.7,2.2)
+  if(camera.fov!==fov||camera.userData.aspect!==camera.aspect){
+    camera.userData.aspect=camera.aspect
+    camera.fov=fov
+    camera.updateProjectionMatrix()
+    resetCamera=true
+  }
   if(film){
     camera.position.set(shot.x,shot.y,shot.z)
     camera.lookAt(shot.tx,shot.ty,shot.tz)
@@ -197,7 +208,7 @@ export function draw(g,a,walk,dt,title,film,still=false){
     camera.position.set(.38+drift*.25,narrow?7.2:6.65,narrow?27:26.35)
     camera.lookAt(narrow?0:-Math.min(10,5.42*camera.aspect),narrow?6.3:6.25,0)
   }else{
-    const d=camera.aspect<.8?1.25:1
+    const d=1+.19*portrait
     follow.set(p.x+.54*Math.sin(a),y+10*d,p.z+8*d+.54*Math.cos(a))
     camera.position.lerp(follow,resetCamera||still?1:1-Math.exp(-dt*8))
     camera.rotation.set(-.806,0,0)

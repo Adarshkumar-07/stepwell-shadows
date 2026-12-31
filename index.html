@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <link rel="icon" href="data:,">
 <title>STEPWELL SHADOWS · The Last Eclipse</title>
 <link rel="stylesheet" href="./style.css">
@@ -32,7 +32,11 @@
 <label>Mute all <input type="checkbox" id="audio-mute"></label>
 <button id="closeMix">Done</button>
 </dialog>
+<button id="expand" hidden aria-label="Enter fullscreen">
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+<path d="M3 9V3H9M15 3H21V9M21 15V21H15M9 21H3V15"/></svg></button>
 <main>
+<button id="rotate" aria-label="Dismiss landscape recommendation">Rotate for a wider view <span>×</span></button>
 <button id="mix">Audio</button>
 <aside>
 <label>Graphics <select id="quality"><option value="auto">Auto</option><option value="low">Low</option><option value="high">High</option></select></label>
