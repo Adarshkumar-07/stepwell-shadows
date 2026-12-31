@@ -166,19 +166,19 @@ export function actor(scene,guard){
     if(previous!==p){body.rotation.y=a;phase=stride=0;previous=p}
     const turn=a-body.rotation.y
     body.rotation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*(1-Math.exp(-dt*17))
-    light.color.set(ice?0xfff5aa:chase?0xff290b:0xffab41).multiplyScalar(awake)
+    light.color.set(p.pure?0x88ffff:p.wind>0?0xffec79:ice?0xfff5aa:chase?0xff290b:0xffab41).multiplyScalar(awake)
     glow.material.color.copy(light.color)
     glow.material.opacity=guard?(chase?1:.56)*awake:cast
     if(ice)return
     stride=T.MathUtils.damp(stride,Number(walk||0),12,dt)
     phase+=dt*(guard?(chase?8:4.5):11)*stride
     const swing=Math.sin(phase)*stride
-    body.rotation.x=(chase?.21:.08)*stride+(1-awake)*.36
+    body.rotation.x=p.wind>0?-.16:(chase?.21:.08)*stride+(1-awake)*.36
     body.rotation.z=swing*(guard?.075:.035)
     body.position.y=Math.abs(swing)*.098-(1-awake)*.5
     for(let i=0;i<2;i++){
       legs[i].rotation.x=swing*(i?1:-1)*.74
-      arms[i].rotation.x=swing*(i?-1:1)*.52-(i?cast*1.85:0)-(chase?.62:0)
+      arms[i].rotation.x=swing*(i?-1:1)*.52-(i?cast*1.85:0)-(p.wind>0?1.87:chase?.62:0)
     }
     if(cape){cape.rotation.x=stride*.35+cast*.12;cape.rotation.z=swing*.14}
   }

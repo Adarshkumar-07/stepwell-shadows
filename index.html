@@ -10,7 +10,7 @@
 <body>
 <canvas id="world"></canvas>
 <div id="hud" hidden>
-<div id="stats"></div><div id="sun"></div><div id="fps" hidden></div><button id="pause" aria-label="Pause">II</button>
+<div id="progress"></div><div id="stats"></div><div id="sun"></div><div id="fps" hidden></div><button id="pause" aria-label="Pause">II</button>
 <canvas id="map" width="180" height="180"></canvas>
 <div id="note"></div>
 <div id="stick"><i></i></div>
@@ -21,7 +21,7 @@
 <svg viewBox="0 0 32 32"><path d="M10 10l5-6 8 4-2 7-9 1zM9 17c-14 8 28 8 14 0M5 19c-17 13 39 13 22 0"/></svg>
 <span>E · Stone</span><b></b></button></div>
 </div>
-<div id="film" hidden><div>Stepwell Shadows<em>The Last Eclipse</em></div><button id="skip">Skip ›</button></div>
+<div id="film" hidden><div>Stepwell Shadows<em>The Last Eclipse</em></div><output id="caption"></output><button id="skip">Skip ›</button></div>
 <main>
 <aside>
 <label>Graphics <select id="quality"><option value="auto">Auto</option><option value="low">Low</option><option value="high">High</option></select></label>
@@ -37,7 +37,9 @@
 </svg>
 <h1>Stepwell<br>Shadows</h1>
 <h2>The Last Eclipse</h2>
+<label id="level">Difficulty <select id="difficulty"><option>Explorer</option><option selected>Keeper</option><option>Eclipse</option></select></label>
 <p></p>
+<dl id="card"></dl>
 <button id="primary">Enter the well</button>
 <button id="secondary">How to play</button>
 <small></small>

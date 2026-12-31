@@ -79,3 +79,24 @@ aside{gap:9px;font-size:9px}
 aside{left:auto;right:8px;flex-direction:column;align-items:end}
 #note{max-width:46vw;white-space:normal;text-align:center;padding:8px}
 }
+#level{justify-content:center;font:11px Arial;text-transform:uppercase;letter-spacing:.14em}
+#level select{font-size:12px}
+[data-mode=title] h2{margin-bottom:3vh}
+#caption{position:absolute;bottom:16%;left:50%;transform:translateX(-50%);text-align:center;width:min(84%,740px);font:clamp(17px,2vw,26px) Georgia;color:#fff2d8;text-shadow:0 2px 4px black;background:#100b1399;padding:10px;text-wrap:balance}
+#caption:empty{display:none}
+#progress{position:absolute;left:50%;top:88px;transform:translateX(-50%);white-space:pre;font:12px Georgia;background:#130f19da;padding:6px 10px;color:#fff}
+#card{display:grid;grid-template-columns:1fr 1fr;gap:9px;width:min(80vw,340px);margin:16px auto 24px;text-align:left;border-block:1px solid #e7ba6b66;padding:14px;font-size:14px}
+dd{text-align:right;color:#fff3cf;margin:0}
+body:is([data-mode=victory],[data-mode=defeat]) :is(.seal,p){display:none}
+body:is([data-mode=victory],[data-mode=defeat]) h2{margin-bottom:12px}
+@media(max-width:580px){
+#progress{top:75px;font-size:10px;white-space:normal;word-spacing:2px;width:46%;text-align:center}
+#note{white-space:normal;text-align:center;width:96%;padding:8px 24px}
+#caption{bottom:23%}
+}
+@media(max-height:520px){
+#card{margin:4px auto 10px;gap:2px;padding:4px;font-size:12px}
+#caption{bottom:21%;font-size:15px}
+section button,small{margin:8px auto}
+#progress{top:84px}
+}

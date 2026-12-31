@@ -2,19 +2,20 @@ import * as T from 'three'
 import {height,spacing,slope,width,halfAngle,vision,sightRay,dist} from './game.js'
 
 // Tint world-space floors only, on both the standard and low-cost stone shaders.
-const band={value:-1}
+const band={value:-1},pulse={value:-1}
 export function shadeGround(shader){
-  shader.uniforms.band=band
+  shader.uniforms.band=band;shader.uniforms.pulse=pulse
   shader.vertexShader='varying vec3 surface;\n'+shader.vertexShader.replace('#include <project_vertex>',`
     surface=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;
     #include <project_vertex>`)
-  shader.fragmentShader='varying vec3 surface;uniform float band;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+  shader.fragmentShader='varying vec3 surface;uniform float band,pulse;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
     if(band>0. && surface.y<4.1){
       float v=(surface.x+surface.z*${slope})/${spacing}.0;
       float edge=abs(v-floor(v+.5))*${spacing}.0-band;
       outgoingLight*=mix(vec3(1.22,1.06,.87),vec3(.32,.46,.75),smoothstep(-.12,.12,edge));
       outgoingLight+=vec3(1.,.61,.13)*.46*(1.-smoothstep(.012,.065,abs(edge)));
     }
+    if(pulse>=0.)outgoingLight+=vec3(3.,1.4,.18)*exp(-abs(length(surface.xz)-pulse));
     #include <opaque_fragment>`)
 }
 
@@ -55,11 +56,12 @@ function fan(scene){
 export function signals(scene){
   const fans=Array.from({length:4},()=>fan(scene))
   const beacon=new T.Mesh(new T.CylinderGeometry(.4,1.2,9,16,1,true),new T.MeshBasicMaterial({
-    color:0x54ffcc,transparent:true,opacity:.36,depthWrite:false,blending:T.AdditiveBlending
+    color:0xffcb44,transparent:true,opacity:.36,depthWrite:false,blending:T.AdditiveBlending
   }))
-  beacon.position.set(0,8.5,20)
+  beacon.position.set(0,4.5,0)
   scene.add(beacon)
-  return (g,t,active)=>{
+  return (g,t,active,radius)=>{
+    pulse.value=radius
     band.value=active?width(g):-1
     beacon.visible=active&&g.relics.every(r=>r.got)
     fans.forEach((update,i)=>update(g,g.guards[i],t,active))
