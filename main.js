@@ -1,10 +1,22 @@
-import {start,tick,shine,toss,range,phases,rank,ready,sunlit,target} from './game.js'
+import {start,tick,shine,toss,range,phases,rank,ready,sunlit,target,dist,complete,score,warden,shadeGoal,unseen,objective,seal} from './game.js'
 import {sequence} from './cinema.js'
 import {draw,aim,quality} from './view.js'
 const $=s=>document.querySelector(s)
 const main=$('main'),hud=$('#hud'),stick=$('#stick')
-let aimed=false,g=start(),mode='title',angle=Math.PI,keys={},joy=[0,0],pointer,drag,step=0,best=0
-try{best=Number(localStorage.stepwellBest)||0}catch{}
+let aimed=false,g=start(),mode='title',angle=Math.PI,keys={},joy=[0,0],pointer,drag,step=0
+const difficulty=$('#difficulty')
+const records={}
+for(const option of difficulty.options){
+  try{records[option.value]=Number(localStorage['keeper:'+option.value])||0}catch{}
+}
+difficulty.onchange=()=>screen('title')
+function caption(){
+  const cue=reel.cue
+  if(!cue||reel.lastCue===cue.id)return
+  reel.lastCue=cue.id
+  $('#caption').textContent=cue.text
+  window.dispatchEvent(new CustomEvent('keeper:narration',{detail:cue}))
+}
 const film=$('#film'),still=$('#still')
 still.checked=matchMedia('(prefers-reduced-motion:reduce)').matches
 $('#quality').onchange=e=>quality(e.target.value)
@@ -12,12 +24,15 @@ let reel
 function begin(kind){
   screen('film')
   reel=sequence(kind,g,still.checked)
+  $('#caption').textContent=''
+  caption()
   film.hidden=false
   film.style.setProperty('--fade',0)
   film.firstElementChild.style.opacity=0
 }
 function finish(){
   if(!reel)return
+  if(reel.kind==="intro")window.dispatchEvent(new Event("keeper:narration-end"))
   reel.stop();reel=null;film.hidden=true
   last=performance.now()
   screen(g.end||'play')
@@ -29,10 +44,10 @@ function finish(){
 $('#skip').onclick=finish
 const touch=matchMedia('(pointer:coarse), (max-width:850px)')
 const pages=[
- ['Find the relics','Move with WASD or the left stick. Follow yellow dots on the map and walk through each relic. Cross terrace walls at gold stair marks.'],
- ['Solar mirror','Aim with the mouse or drag on the right. Charge in golden bands. A gold ring means you can click or use Q or the sun button to freeze a guardian for six seconds. Shade slows suspicion but blocks the mirror.'],
- ['Ripple distraction','Press E or Stone to throw into the pool toward your aim. Nearby guardians investigate for six seconds. Leave orange cones before suspicion fills. Dodge when the strike flashes red. Three hits end your run.'],
- ['Escape','Bring all three relics to the mint circle at the bottom of the map before 03:00 runs out. Rank rewards speed, stealth, remaining health and freezing alert guards. Press P or Esc to pause.']
+ ['Keeper of Light','You are the last Keeper of Light. This well imprisons darkness. Restore each linked shrine, then seal the pool. Move with WASD or the stick. Aim with the mouse or drag. Use Q, click or tap the sun to interact.'],
+ ['Light · Gold','From a golden band, aim at a gold receiver 2–6 m away and use the mirror. You can also freeze guardians for six seconds. Leave orange cones and watch for red strikes.'],
+ ['Water · Cyan','At the pool, aim away from the cyan shrine. Throw a stone with E or the stone button. Once the sentinel follows the ripple away, use the sun button or Q beside the shrine.'],
+ ['Shadow · Violet','Move through shade without suspicion to fill the shadow meter. Use Q or the sun beside the violet shrine. After all shrines, use the mirror beside the central pool, even in darkness.']
 ]
 function screen(next){
   samples=0
@@ -41,22 +56,30 @@ function screen(next){
   main.hidden=next==='play'||next==='film';hud.hidden=next!=='play'
   if(main.hidden)return
   const win=next==='victory',pause=next==='pause',help=next==='help',title=next==='title'
-  const elapsed=Math.ceil(180-g.time)
-  if(win&&(!best||elapsed<best)){
-    best=elapsed
-    try{localStorage.stepwellBest=best}catch{}
+  const result=win||next==='defeat'
+  const best=records[difficulty.value]||0
+  const total=score(g)
+  $('#card').hidden=!result
+  $('#level').hidden=!title
+  if(result){
+    const rows=[[win?'Elapsed':'Survived',(180-g.time).toFixed(1)+' s'],['Restored',g.relics.filter(r=>r.got).length+' / 3'],['Petrified',g.freezes],['Detections',g.alarms],['Difficulty',g.mode],['Score',total+' · '+rank(g)]]
+    $('#card').innerHTML=rows.map(([k,v])=>'<dt>'+k+'</dt><dd>'+v+'</dd>').join('')
+    if(win&&total>best){
+      records[g.mode]=total
+      try{localStorage['keeper:'+g.mode]=total}catch{}
+    }
   }
-  $('h1').innerHTML=title?'<span>Stepwell</span>Shadows':help?'Field guide':pause?'Paused':win?'Escaped':'Defeat'
+  $('h1').innerHTML=title?'<span>Stepwell</span>Shadows':help?'Field guide':pause?'Paused':win?'Restored':'Defeat'
   $('h1').style.fontSize=title?'':'min(7vw,10vh)'
-  $('h2').textContent=title?'The Last Eclipse':help?pages[step][0]:pause?'The well awaits':win?'Rank '+rank(g):g.hp?'Total eclipse':'Caught by guardians'
-  $('p').textContent=help?pages[step][1]:title?'':pause?(touch.matches?'Left stick to move · Drag to aim · Tap the sun or stone':'WASD · Aim with mouse · Q mirror · E stone'):(win?elapsed+'s · '+g.alarms+' alarms · '+g.saves+' defensive freezes · ':'')+g.relics.filter(r=>r.got).length+' / 3 relics'
+  $('h2').textContent=title?'The Last Eclipse':help?pages[step][0]:pause?'The well awaits':win?'The darkness is sealed':g.hp?'Total eclipse':'Caught by guardians'
+  $('p').textContent=help?pages[step][1]:title?'':pause?(touch.matches?'Left stick to move · Drag to aim · Tap the sun or stone':'WASD · Aim with mouse · Q mirror · E stone'):''
   $('#primary').textContent=title?'Enter the well':help&&step<3?'Next  →':help?'Begin hunt':pause?'Resume':'Play again'
   $('#secondary').textContent=title?'How to play':help&&step?'Back':'Title screen'
-  $('small').textContent=help?(step+1)+' / 4':best?'Personal best · '+best+' s':''
+  $('small').textContent=help?(step+1)+' / 4':result&&win&&total>best?'New best · '+total+(best?' (+'+(total-best)+')':''):best?'Best · '+best+(result?' · '+(total-best)+' pts':''):result?'No completed run yet':''
 }
 $('#primary').onclick=()=>{
   if(mode==='help'&&step<3){step++;screen('help');return}
-  if(mode!=='pause'){g=start();angle=Math.PI;aimed=false}
+  if(mode!=='pause'){g=start(difficulty.value);angle=Math.PI;aimed=false}
   last=performance.now()
   if(mode==='title'||mode==='help')begin('intro')
   else screen('play')
@@ -99,20 +122,43 @@ hud.onpointermove=e=>{
   else if(e.pointerId===drag?.pointerId&&Math.hypot(e.clientX-drag.clientX,e.clientY-drag.clientY)>6)angle=Math.atan2(e.clientX-drag.clientX,e.clientY-drag.clientY)
 }
 hud.onlostpointercapture=e=>{if(e.pointerId===drag?.pointerId)drag=null}
+function hint(){
+  const key=touch.matches?'Tap sun':'Q'
+  if(complete(g))return objective(g,angle)===seal?key+' · Restore solar seal':'Return to the central pool'
+  const nearest=g.relics.filter(r=>!r.got).sort((a,b)=>dist(a,g.p)-dist(b,g.p))[0]
+  const d=dist(nearest,g.p)
+  if(d>7){
+    const direction=Math.round(Math.atan2(nearest.x-g.p.x,g.p.z-nearest.z)*4/Math.PI)
+    return '↑↗→↘↓↙←↖'[(direction+8)%8]+' '+nearest.kind+' · '+Math.ceil(d)+' m'+(g.mode==='Explorer'?' · Follow the map':'')
+  }
+  if(nearest.kind==='Water'){
+    const e=warden(g)
+    if(e?.lured&&dist(e,nearest)>=3)return d<=1.65?key+' · Restore Water':'Reach cyan before the guard returns'
+    if(e?.state==='investigate'&&e.sound)return 'Ripple · Reach cyan now'
+    return g.mode==='Explorer'?'Aim across pool · Throw stone':'Water · Cast stone across pool'
+  }
+  if(nearest.kind==='Shadow'){
+    if(!unseen(g))return 'Shadow · Break sight'
+    if(g.shade<shadeGoal(g))return 'Move in shade · '+Math.floor(100*g.shade/shadeGoal(g))+'%'
+    return d<=1.65?key+' · Restore Shadow':'Stay in shade · Reach violet'
+  }
+  if(d<1.8)return 'Light · Step back 2–6 m'
+  if(!sunlit(g))return 'Light · Find a golden band'
+  if(!ready(g))return 'Light · Charge in sunlight'
+  return objective(g,angle)===nearest?key+' · Reflect into Light':'Aim at gold · 2–6 m'
+}
 function status(){
   const t=Math.ceil(g.time),count=g.relics.filter(r=>r.got).length
   $('#stats').textContent='♥ '.repeat(g.hp)+'  ·  '+String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')+'  ·  ◆ '+count+'/3'
-  const strike=g.guards.some(e=>e.wind>0),alert=Math.ceil(100*Math.max(...g.guards.map(e=>e.alert)))
-  const atExit=count===3
-  const direction=Math.round(Math.atan2(-g.p.x,g.p.z-20)*4/Math.PI)
-  const exit='↑↗→↘↓↙←↖'[(direction+8)%8]+' Mint gate · '+Math.ceil(Math.hypot(g.p.x,20-g.p.z))+'m'
-  $('#note').textContent=strike?'Dodge now!':g.notice>0?g.msg:atExit?exit:
-    g.guards.some(e=>e.state==='chase')?'Guardian pursuing':alert?'Suspicion · '+alert+'%':'Collect the gold relics'
-  $('#note').classList.toggle('danger',strike)
+  const alert=Math.ceil(100*Math.max(0,...g.guards.map(e=>e.alert)))
+  $('#progress').textContent=g.relics.map(r=>r.kind+' '+(r.got?'✓':r.index+'/'+r.path.length)).join('   ')
+  $('#note').textContent=g.notice>0?g.msg:hint()
   const lit=sunlit(g),charged=ready(g)
-  $('#sun').textContent=phases[g.phase]+' · '+(lit?'Sunlit':'Shade')+(charged&&target(g,angle)?' · Locked':'')
-  $('#mirror').classList.toggle('ready',charged)
-  $('#mirror b').textContent=g.charge<1?Math.floor(g.charge*100)+'%':g.mirror>0?Math.ceil(g.mirror)+'s':lit?Math.floor(range(g))+'m':'Shade'
+  $('#sun').textContent=phases[g.phase]+' · '+(lit?'Sunlit':'Shade')+(alert?' · '+alert+'%':charged&&target(g,angle)?' · Locked':'')
+  const action=objective(g,angle)
+  const special=action&&action!==g.relics[2]
+  $('#mirror').classList.toggle('ready',charged||special)
+  $('#mirror b').textContent=special?'Seal':g.charge<1?Math.floor(g.charge*100)+'%':g.mirror>0?Math.ceil(g.mirror)+'s':lit?Math.floor(range(g))+'m':'Shade'
   $('#stone b').textContent=(g.stone>0?Math.ceil(g.stone)+'s':'')
   hud.style.boxShadow=g.safe>0?'inset 0 0 60px #f3333380':''
 }
@@ -121,6 +167,7 @@ function frame(now){
   const dt=Math.max(0,Math.min(1,(now-last)/1000));last=now
   if(reel){
     const done=reel.advance(dt)
+    caption()
     draw(g,angle,0,dt,false,reel,still.checked)
     film.style.setProperty('--fade',reel.shot.fade)
     film.firstElementChild.style.opacity=reel.shot.title

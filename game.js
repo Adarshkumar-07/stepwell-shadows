@@ -65,23 +65,51 @@ const rings=[6,13,19]
 const spots=new Map(rings.map(r=>[r,[...reachable].filter(p=>radius(p)===r&&
   Math.min(Math.abs(p.x),Math.abs(p.z))<=r-3).map(({x,z})=>({x,z}))]))
 function pick(list){return list[Math.floor(Math.random()*list.length)]}
-export function start(){
-  const relics=rings.map(r=>({...pick(spots.get(r).filter(p=>dist(p,gate)>10))}))
+export const modes={
+  Explorer:{hp:5,awareness:.75,wind:.97,recharge:1.4,pace:5.4,stages:[1,1,1]},
+  Keeper:{hp:3,awareness:1.18,wind:.78,recharge:2,pace:4.55,stages:[2,2,3]},
+  Eclipse:{hp:2,awareness:1.38,wind:.66,recharge:2.6,pace:4.4,stages:[2,3,4]}
+}
+export const seal={x:0,z:0}
+export const names=['Water','Shadow','Light']
+export const complete=g=>g.relics.every(r=>r.got)
+const offset=p=>Math.abs(p.x+p.z*slope-Math.round((p.x+p.z*slope)/spacing)*spacing)
+function trial(i,count){
+  const ring=spots.get(rings[i])
+  // Every receiver has a clear firing position even at minimum band width.
+  const options=ring.filter(p=>i===0|| (i===1?offset(p)>5.5:
+    dist(p,gate)>9&&ring.some(q=>offset(q)<1.45&&dist(q,p)>=2&&dist(q,p)<=6&&clear(q,p))))
+  const path=[pick(options)]
+  while(path.length<count){
+    const unused=options.filter(q=>!path.includes(q))
+    const far=unused.filter(q=>dist(q,path.at(-1))>=rings[i]*1.55)
+    path.push(pick(far.length?far:unused))
+  }
+  return {...path[0],path,index:0,kind:names[i],got:false}
+}
+export function start(mode='Keeper'){
+  const rules=modes[mode]
+  const relics=rings.map((_,i)=>trial(i,rules.stages[i]))
   const guards=[]
   for(const r of [6,13,19,13]){
     const p=pick(spots.get(r).filter(p=>dist(p,gate)>10&&guards.every(e=>dist(p,e)>3)))
     guards.push({...p,state:'patrol',timer:0,home:p,r,angle:0,replan:0,
-      alert:0,wind:0,recover:0,stuck:0})
+      alert:0,wind:0,recover:0,stuck:0,track:0})
   }
-  return {p:{...gate},guards,relics,time:180,hp:3,safe:0,mirror:0,stone:0,msg:'',notice:0,
-    phase:0,charge:1,alarms:0,saves:0}
+  relics[0].path.forEach((post,i)=>{
+    Object.assign(guards[i?3:0],post,{post,home:post,r:6,angle:Math.atan2(post.x,post.z)})
+  })
+  return {p:{...gate},guards,relics,mode,rules,time:180,hp:rules.hp,safe:0,mirror:0,stone:0,msg:'',notice:0,
+    phase:0,flash:0,charge:1,alarms:0,saves:0,freezes:0,shade:0,vx:0,vz:0}
 }
-export const phases=['Dawn','Rising tension','Eclipse','Final escape']
+export const phases=['Dawn','Rising tension','Eclipse','Final seal']
+export function score(g){
+  const progress=g.relics.reduce((sum,r)=>sum+(r.got?1:r.index/r.path.length),0)
+  const bonus=g.end==='victory'?2000+g.time*20+1500*g.hp/g.rules.hp+Math.max(0,1500-300*g.alarms):0
+  return Math.round(1000*progress+bonus+Math.min(600,g.saves*150))
+}
 export function rank(g){
-  const efficiency=40*g.time/180
-  const stealth=Math.max(0,36-g.alarms*9)
-  const score=efficiency+stealth+(g.hp-1)*12+Math.min(16,g.saves*8)
-  return score>=78?'S':score>=48?'A':'B'
+  return score(g)>=9000?'S':score(g)>=6500?'A':'B'
 }
 // The ground shader consumes the same band width, spacing and direction.
 export const spacing=12, slope=.55
@@ -91,7 +119,7 @@ export function sunlit(g,p=g.p){
   return Math.abs(v-Math.round(v))*spacing<=width(g)
 }
 export const ready=g=>sunlit(g)&&g.charge>=1&&g.mirror<=0
-export const vision=g=>6.8+g.phase*.95
+export const vision=g=>6.7*g.rules.awareness+g.phase*.91
 export const halfAngle=g=>.67+g.phase*.081
 export function sees(g,e){
   const d=dist(e,g.p)
@@ -109,28 +137,85 @@ export function sightRay(e,a,length){
   return prev
 }
 function patrol(g,e){
-  // Later routes sweep the stairs and gate approaches, never the exit itself.
+  // Rotate between shrine approaches and stairs without tracking the player.
+  const shrine=g.relics[rings.indexOf(e.r)]
+  if(!shrine.got&&dist(shrine,e)>6&&Math.random()<.42){
+    const flank=spots.get(e.r).filter(p=>dist(p,shrine)>=3&&dist(p,shrine)<=5)
+    if(flank.length)return pick(flank)
+  }
+  if(e.post&&!g.relics[0].got){
+    const close=spots.get(6).filter(p=>dist(p,e.post)<=2&&dist(p,e)>.75)
+    return pick(close)||e.post
+  }
   const nearby=spots.get(e.r).filter(q=>dist(q,e)>4&&dist(q,gate)>4)
   const busy=nearby.filter(q=>Math.min(Math.abs(q.x),Math.abs(q.z))%5===0&&
     (g.phase!==3||q.z>0))
   return pick(g.phase>=2&&busy.length&&Math.random()<.68?busy:nearby)
 }
 export function tell(g,msg){g.msg=msg;g.notice=1.7}
-function state(e,s,t=0){e.state=s;e.timer=t;e.replan=0;e.wind=0;e.alert=0;e.stuck=0}
+function state(e,s,t=0){
+  if(s!=='investigate')e.lured=false
+  e.state=s;e.timer=t;e.replan=0;e.wind=0;e.alert=0;e.stuck=0
+}
 export const range=g=>7+g.time/24-g.phase*.6
+export const warden=g=>g.guards.find(e=>e.post===g.relics[0].path[g.relics[0].index])
+export const unseen=g=>!g.guards.some(e=>e.alert>0||e.state==='chase')
+export const shadeGoal=g=>g.mode==='Explorer'?1:g.mode==='Keeper'?2:3
+export function objective(g,a){
+  const [water,shadow,light]=g.relics
+  if(complete(g)&&radius(g.p)<=7)return seal
+  if(!water.got&&dist(g.p,water)<=1.65)return water
+  if(!shadow.got&&dist(g.p,shadow)<=1.65)return shadow
+  const d=dist(g.p,light)
+  if(!light.got&&d>=1.8&&d<=6.25&&clear(g.p,light)&&
+    (light.x-g.p.x)*Math.sin(a)+(light.z-g.p.z)*Math.cos(a)>.9*d)return light
+}
+function restore(g,r){
+  g.beam={x:r.x,z:r.z}
+  g.flash=.35
+  if(r.index+1===r.path.length){
+    r.got=true
+    tell(g,r.kind+' restored')
+  }else{
+    Object.assign(r,r.path[++r.index])
+    tell(g,r.kind+' · Next shrine marked')
+  }
+}
 export function target(g,a){
+  const r=objective(g,a)
+  if(r)return r
   return g.guards.filter(e=>e.state!=='frozen'&&dist(e,g.p)<range(g)&&clear(g.p,e)&&
     ((e.x-g.p.x)*Math.sin(a)+(e.z-g.p.z)*Math.cos(a))>.87*dist(e,g.p))
     .sort((a,b)=>dist(a,g.p)-dist(b,g.p))[0]
 }
 export function shine(g,a){
+  if(g.end)return
+  const r=objective(g,a)
+  if(r===seal){
+    g.end='victory'
+    return
+  }
+  if(r===g.relics[0]){
+    const e=warden(g)
+    if(!e?.lured||dist(e,r)<3)return tell(g,'Draw the sentinel away with a ripple')
+    return restore(g,r)
+  }
+  if(r===g.relics[1]){
+    if(!unseen(g)||sunlit(g)||g.shade<shadeGoal(g))return tell(g,'Move unseen through shade')
+    g.shade=0
+    return restore(g,r)
+  }
   if(!ready(g))return tell(g,sunlit(g)?'Mirror charging':'Stand in golden light')
+  if(r){
+    g.charge=0
+    return restore(g,r)
+  }
   const e=target(g,a)
   if(!e)return tell(g,'Aim toward a nearby guardian')
   if(e.state==='chase'||e.alert>.4)g.saves++
   g.charge=0
   state(e,'frozen',6)
-  g.beam=e;g.mirror=7
+  g.beam=e;g.mirror=7;g.flash=.35;g.freezes++
   tell(g,'Petrified  ·  6 seconds')
 }
 export function toss(g,a){
@@ -149,16 +234,22 @@ function updateGuard(g,e,dt){
   e.recover-=dt
   const d=dist(g.p,e)
   if(e.state==='investigate'&&e.timer<=0)state(e,'return')
+  if(e.state==='investigate'&&e.sound&&e.post&&e.origin&&
+    dist(e,e.origin)>1.2&&dist(e,e.post)>=3)e.lured=true
   const distracted=e.state==='investigate'&&e.sound
-  if(!distracted){
+  if(e.state==='chase'&&(e.track-=dt)<=0){
+    state(e,'return');e.rest=2.2
+  }
+  e.rest=(e.rest||0)-dt
+  if(!distracted&&e.rest<=0){
     if(sees(g,e)){
       e.last={...g.p}
       if(e.state!=='chase'){
-        e.alert=Math.min(1,e.alert+dt*(.69+.2*g.phase)*(sunlit(g)?1:.74))
+        e.alert=Math.min(1,e.alert+dt*g.rules.awareness*(.94+.21*g.phase)*(sunlit(g)?1:.74))
         e.angle=Math.atan2(g.p.x-e.x,g.p.z-e.z)
         if(e.alert<1)return
         g.alarms++
-        state(e,'chase')
+        state(e,'chase');e.track=7+Math.random()*3
       }
     }else if(e.state==='chase'){
       state(e,'investigate',4)
@@ -178,10 +269,14 @@ function updateGuard(g,e,dt){
       return
     }
     if(e.recover>0)return
-    if(d<1.52&&g.safe<=0){e.wind=.85-g.phase*.06;return}
+    if(d<1.52&&g.safe<=0){e.wind=g.rules.wind-.045*g.phase+Math.random()*.21;return}
     if(d<1.1)return
   }
-  const dest=e.state==='chase'?e.last:e.state==='investigate'?e.lure:e.home
+  let dest=e.state==='chase'?e.last:e.state==='investigate'?e.lure:e.home
+  if(e.state==='chase'&&d>2.5){
+    const lead={x:e.last.x+g.vx*.53,z:e.last.z+g.vz*.53}
+    if(clear(e,lead))dest=lead
+  }
   if(dist(e,dest)<.45){
     if(e.state==='return'||e.state==='patrol'){
       e.home=patrol(g,e)
@@ -196,7 +291,7 @@ function updateGuard(g,e,dt){
     q=e.path[0]||dest
   }else e.replan=0
   e.angle=Math.atan2(q.x-e.x,q.z-e.z)
-  const speed=dt*({patrol:1.35+.28*g.phase,chase:3.45+.32*g.phase,investigate:3.6,return:2.3}[e.state])
+  const speed=dt*({patrol:1.35+.28*g.phase,chase:Math.min(g.rules.pace-.1,3.42*g.rules.awareness+.24*g.phase),investigate:3.6,return:2.3}[e.state])
   const x=e.x,z=e.z
   move(e,Math.sin(e.angle)*speed,Math.cos(e.angle)*speed)
   e.stuck=Math.hypot(e.x-x,e.z-z)<speed*.2?e.stuck+dt:0
@@ -220,29 +315,29 @@ function separate(guards,dt){
   }
 }
 export function tick(g,dt,x,z){
-  if(g.end)return
+  if(g.end||dt<=0)return
   g.time=Math.max(0,g.time-dt)
-  for(const k of ['mirror','safe','notice','stone'])g[k]-=dt
+  for(const k of ['mirror','safe','notice','stone','flash'])g[k]-=dt
   if(g.stone<=7.4&&g.stone+dt>7.4&&g.drop){
     for(const e of g.guards)if(dist(e,g.drop)<17&&e.state!=='frozen'){
-      e.sound=true;e.lure=nearest({x:g.drop.x*4.8/radius(g.drop),z:g.drop.z*4.8/radius(g.drop)});state(e,'investigate',6)
+      e.sound=true;e.origin={x:e.x,z:e.z};e.lured=false;e.lure=nearest({x:g.drop.x*4.8/radius(g.drop),z:g.drop.z*4.8/radius(g.drop)});state(e,'investigate',6)
       tell(g,'Ripple heard · 6 seconds')
     }
   }
-  const speed=dt*5.6/Math.max(1,Math.hypot(x,z))
+  const old={...g.p}
+  const speed=dt*g.rules.pace/Math.max(1,Math.hypot(x,z))
   move(g.p,x*speed,z*speed)
+  g.vx=(g.p.x-old.x)/dt;g.vz=(g.p.z-old.z)/dt
   for(const e of g.guards)updateGuard(g,e,dt)
   separate(g.guards,dt)
-  for(const p of g.relics)if(!p.got&&dist(g.p,p)<1.35){
-    p.got=true;tell(g,'Relic recovered')
-  }
+  g.shade=unseen(g)&&!sunlit(g)?Math.min(shadeGoal(g),g.shade+dist(g.p,old)):0
   const count=g.relics.filter(r=>r.got).length
   const phase=Math.max(count,g.time<=30?3:g.time<=75?2:g.time<=135?1:0)
   if(phase>g.phase){
     g.phase=phase
     if(phase>=2)for(const e of g.guards)if(e.state==='patrol'){e.home=patrol(g,e);e.replan=0}
   }
-  if(sunlit(g))g.charge=Math.min(1,g.charge+dt/2)
+  if(sunlit(g))g.charge=Math.min(1,g.charge+dt/g.rules.recharge)
   if(!g.hp||!g.time)g.end='defeat'
-  else if(g.relics.every(p=>p.got)&&dist(g.p,gate)<1.8)g.end='victory'
+
 }

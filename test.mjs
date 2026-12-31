@@ -34,7 +34,7 @@ assert.equal(g.hp,2)
 assert(g.safe>0)
 advance(g,170)
 assert.equal(g.hp,2)
-advance(g,360)
+g.hp=1;advance(g,100)
 assert.equal(g.end,'defeat')
 g=start()
 assert.equal(g.hp,3)
@@ -86,16 +86,16 @@ for(const [i,t] of [180,130,72,27].entries()){
 g=start()
 g.guards=[]
 g.relics.forEach((r,i)=>{r.got=true;advance(g,1);assert.equal(g.phase,i+1)})
-assert.equal(g.end,'victory')
+assert(!g.end);g.p={x:6,z:0};shine(g,0);assert.equal(g.end,'victory')
 assert.equal(rank(g),'S')
-g.alarms=5;g.hp=1
+g.alarms=5;g.hp=1;g.time=1
 assert.equal(rank(g),'B')
 g=start()
 g.time=.01
 advance(g,1)
 assert.equal(g.end,'defeat')
 g=start();g.guards=[]
-advance(g,210,0,-1)
+advance(g,250,0,-1)
 assert.equal(height(g.p),0)
 assert(g.p.z>=4.4&&g.p.z<4.6)
 g.p={x:19,z:16}
@@ -104,30 +104,94 @@ assert(g.p.z<18)
 g.p={x:2.5,z:19}
 advance(g,60,0,-1)
 assert(g.p.z>=16)
-for(let run=0;run<100;run++){
-  g=start()
-  assert.deepEqual(g.relics.map(height),[0,2,4])
-  advance(g,1)
-  for(const guard of g.guards)assert(route(guard,guard.home).length)
-  g.guards=[]
-  for(const r of [...g.relics,gate]){
-    const path=route(g.p,r)
-    assert(path.length)
-    for(const q of path){
-      for(let i=0;i<15&&dist(g.p,q)>.06;i++){
-        const d=dist(g.p,q)
-        tick(g,1/60,(q.x-g.p.x)/d,(q.z-g.p.z)/d)
-      }
-      if(g.end==="victory")break
-      assert(dist(g.p,q)<.07,JSON.stringify([g.p,q.x,q.z,g.end,r]))
-    }
+for(const mode of ['Explorer','Keeper','Eclipse'])for(let run=0;run<35;run++){
+  const trial=start(mode)
+  assert(!trial.end&&trial.freezes===0&&trial.time===180)
+  assert.equal(trial.hp,{Explorer:5,Keeper:3,Eclipse:2}[mode])
+  const [water,shadow,light]=trial.relics
+  assert.deepEqual(trial.relics.map(height),[0,2,4])
+  for(const guard of trial.guards)assert(route(guard,guard.home).length)
+  for(const r of trial.relics)for(const shrine of r.path)assert(route(gate,shrine).length)
+  const original=trial.guards
+  for(const post of water.path){
+    const sentinel=original.find(e=>e.post===post)
+    trial.guards=[sentinel]
+    trial.p={...post}
+    advance(trial,1)
+    shine(trial,0)
+    assert(!water.got&&water.index===water.path.indexOf(post))
+    trial.stone=0
+    toss(trial,Math.atan2(-post.x,-post.z))
+    advance(trial,155)
+    assert(sentinel.lured&&dist(sentinel,post)>=3)
+    shine(trial,0)
   }
-  assert.equal(g.end,'victory')
+  assert(water.got)
+  trial.guards=[]
+  for(const site of shadow.path){
+    trial.p={...site}
+    trial.shade=0
+    shine(trial,0)
+    assert(!shadow.got)
+    // Travel along the diagonal within the shade band.
+    const sign=site.z>0?-1:1
+    const frames=Math.ceil(3.1*60/trial.rules.pace)
+    advance(trial,frames,-.55*sign,sign)
+    advance(trial,frames,.55*sign,-sign)
+    assert(!sunlit(trial))
+    trial.guards=[{state:'chase'}]
+    shine(trial,0)
+    assert(!shadow.got)
+    trial.guards=[]
+    shine(trial,0)
+    assert(shadow.got||shadow.index>shadow.path.indexOf(site))
+  }
+  assert(shadow.got)
+  trial.phase=3;trial.time=20
+  for(const receiver of light.path){
+    trial.p={...receiver}
+    advance(trial,1)
+    shine(trial,0)
+    assert(!light.got)
+    let firing
+    for(let i=-16;i<=16;i++){
+      const p=Math.abs(receiver.x)===19?{x:receiver.x,z:i}:{x:i,z:receiver.z}
+      if(dist(p,receiver)>=2&&dist(p,receiver)<=6&&sunlit(trial,p))firing=p
+    }
+    assert(firing)
+    trial.p=firing
+    advance(trial,Math.ceil(60*trial.rules.recharge)+1)
+    shine(trial,Math.atan2(receiver.x-firing.x,receiver.z-firing.z))
+  }
+  assert(light.got&&!trial.end,JSON.stringify([light,trial.msg,trial.time,trial.p]))
+  trial.time=.1;trial.charge=0;trial.mirror=7
+  trial.p={x:6,z:0}
+  assert(!sunlit(trial))
+  shine(trial,0)
+  assert.equal(trial.end,'victory')
+  const loss=start(mode)
+  loss.time=.001;advance(loss,1)
+  assert.equal(loss.end,'defeat')
+}
+// Walk real routes with no inputs at the shrines. Crossing them earns nothing.
+for(let i=0;i<20;i++){
+  const run=start()
+  run.guards=[]
+  for(const r of [...run.relics,gate]){
+    for(const q of route(run.p,r)){
+      for(let j=0;j<20&&dist(run.p,q)>.05;j++){
+        const d=dist(run.p,q)
+        tick(run,1/60,(q.x-run.p.x)/d,(q.z-run.p.z)/d)
+      }
+      assert(dist(run.p,q)<.06)
+    }
+    assert(!run.end&&run.relics.every(r=>!r.got&&!r.index))
+  }
 }
 console.log('Gameplay checks passed')
 
 // Sampling or cancelling a cinematic must never advance the simulation.
-for(const [kind,duration] of [['intro',6],['victory',3.2],['defeat',2.35]]){
+for(const [kind,duration] of [['intro',14],['victory',4],['defeat',2.35]]){
   for(const still of [true,false]){
     const game=start(),before=structuredClone(game)
     const film=sequence(kind,game,still)
