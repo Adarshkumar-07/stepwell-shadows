@@ -1,7 +1,7 @@
 import {actionable} from './feedback.js'
 import {sequence,cues} from './cinema.js'
 import assert from 'node:assert/strict'
-import {seal,objective,landing,lureAim,trajectory,start,tick,shine,toss,sees,sunlit,rank,route,dist,height,gate} from './game.js'
+import {seal,objective,landing,lureAim,trajectory,start,tick,shine,toss,sees,sunlit,rank,score,route,dist,height,gate} from './game.js'
 const advance=(g,n,x=0,z=0)=>{for(let i=0;i<n;i++)tick(g,1/60,x,z)}
 let g=start()
 assert.equal(g.guards.length,4)
@@ -90,12 +90,27 @@ g.guards=[]
 g.relics.forEach((r,i)=>{r.got=true;advance(g,1);assert.equal(g.phase,i+1)})
 assert(!g.end);g.p={x:6,z:0};shine(g,0);assert.equal(g.end,'victory')
 assert.equal(rank(g),'S')
+const victory=structuredClone(g)
+advance(g,120,0,-1)
+assert.deepEqual(g,victory,'victory freezes gameplay during purification')
+g.time=30
+assert.equal(score(g),8600)
+assert.equal(rank(g),'A')
+g.alarms=2
+assert.equal(score(g),8000)
+g.saves=5
+assert.equal(score(g),8600,'mirror reward is capped')
 g.alarms=5;g.hp=1;g.time=1
 assert.equal(rank(g),'B')
 g=start()
 g.time=.01
 advance(g,1)
 assert.equal(g.end,'defeat')
+assert.equal(g.time,0)
+assert.equal(score(g),0)
+const timeout=structuredClone(g)
+advance(g,120,1,0)
+assert.deepEqual(g,timeout,'defeat freezes survival time and score')
 g=start();g.guards=[]
 advance(g,250,0,-1)
 assert.equal(height(g.p),0)

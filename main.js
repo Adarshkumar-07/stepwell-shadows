@@ -7,6 +7,24 @@ const $=s=>document.querySelector(s)
 const main=$('main'),hud=$('#hud'),stick=$('#stick')
 let aimed=false,g=start(),mode='title',angle=Math.PI,keys={},joy=[0,0],pointer,drag,step=0
 configure()
+$('#rotate').onclick=e=>{e.currentTarget.hidden=true}
+const expand=$('#expand')
+function syncFullscreen(){
+  const active=!!document.fullscreenElement
+  expand.hidden=!active&&!document.fullscreenEnabled
+  expand.setAttribute('aria-label',active?'Exit fullscreen':'Enter fullscreen')
+  expand.querySelector('path').setAttribute('d',active?
+    'M3 9H9V3M15 3V9H21M21 15H15V21M9 21V15H3':
+    'M3 9V3H9M15 3H21V9M21 15V21H15M9 21H3V15')
+}
+expand.onclick=async()=>{
+  try{
+    if(document.fullscreenElement)await document.exitFullscreen()
+    else await document.documentElement.requestFullscreen()
+  }catch{expand.hidden=true}
+}
+document.addEventListener('fullscreenchange',syncFullscreen)
+syncFullscreen()
 $('#mix').onclick=()=>$('#mixer').showModal()
 $('#closeMix').onclick=()=>$('#mixer').close()
 const difficulty=$('#difficulty')
@@ -110,6 +128,12 @@ function throwStone(){
 function pause(){if(mode==='play')screen('pause');else if(mode==='pause')screen('play')}
 $('#pause').onclick=pause
 addEventListener('blur',()=>{if(mode==='play')pause()})
+// Mobile browsers can suspend animation frames without sending a blur.
+// Drop elapsed background time, including during narrated sequences.
+document.addEventListener('visibilitychange',()=>{
+  last=performance.now()
+  if(document.hidden&&mode==='play')pause()
+})
 addEventListener('keydown',e=>{
   if(e.repeat||$('#mixer').open)return
   if(reel&&['Escape','Space'].includes(e.code)){e.preventDefault();finish();return}
@@ -129,7 +153,12 @@ function steer(e){
 }
 stick.onpointerdown=e=>{stick.setPointerCapture(e.pointerId);steer(e)}
 stick.onpointermove=e=>{if(stick.hasPointerCapture(e.pointerId))steer(e)}
-stick.onlostpointercapture=()=>{joy=[0,0];$('i').style.transform=''}
+function releaseStick(){joy=[0,0];$('i').style.transform=''}
+stick.onlostpointercapture=releaseStick
+addEventListener('resize',()=>{
+  // Old pointer coordinates belong to the previous viewport.
+  releaseStick();drag=null;pointer=null
+})
 hud.onpointerdown=e=>{
   if(e.target.closest('button,#stick'))return
   if(e.pointerType==='mouse'){angle=aim(g.p,e.clientX,e.clientY);cast()}

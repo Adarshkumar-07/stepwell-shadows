@@ -86,11 +86,17 @@ export function lighting(scene,renderer,camera){
     shafts.add(m)
   }
   let preset='auto',ratio=1,elapsed=0,frames=0,cap=1
+  // Resizing clears the WebGL buffer. Apply changes only immediately before
+  // drawing, including when resuming from a rotated pause screen.
+  let pending=true
   function resize(){
-    camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()
+    if(!pending||!innerWidth||!innerHeight)return
+    pending=false
+    elapsed=frames=0
+    camera.aspect=innerWidth/Math.max(1,innerHeight)
     const budget=preset==='high'?2400000:preset==='low'?610000:mobile?900000:1600000
     cap=Math.min(devicePixelRatio,1.65,Math.sqrt(budget/innerWidth/innerHeight))
-    ratio=cap;renderer.setPixelRatio(ratio);renderer.setSize(innerWidth,innerHeight)
+    ratio=cap;renderer.setPixelRatio(ratio);renderer.setSize(innerWidth,innerHeight,false)
   }
   function quality(value){
     preset=value
@@ -106,9 +112,9 @@ export function lighting(scene,renderer,camera){
     renderer.shadowMap.needsUpdate=true
     shafts.visible=!low
     geo.setDrawRange(0,low?45:mobile?130:420)
-    resize()
+    pending=true
   }
-  addEventListener('resize',resize)
+  addEventListener('resize',()=>{pending=true})
   quality('auto')
   function update(t,dt,day,cover,restore){
     sky(camera,t,day,cover,restore)
@@ -129,5 +135,5 @@ export function lighting(scene,renderer,camera){
       elapsed=frames=0
     }
   }
-  return {update,quality}
+  return {update,quality,resize}
 }
