@@ -3,7 +3,8 @@ import {actor} from './actors.js'
 import {lighting} from './lighting.js'
 import {halo} from './materials.js'
 import {world,gateArch,mesh} from './art.js'
-import {height,gate,target,stairs} from './game.js'
+import {signals} from './signals.js'
+import {ready,height,gate,target,stairs} from './game.js'
 const canvas=document.querySelector('#world')
 const renderer=new T.WebGLRenderer({canvas,antialias:!matchMedia('(pointer:coarse)').matches})
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(49,1,.1,150)
@@ -11,6 +12,7 @@ const arch=gateArch(scene)
 const animate=world(scene),hunter=actor(scene,false)
 const lights=lighting(scene,renderer,camera)
 export const quality=lights.quality
+const guidance=signals(scene)
 const guards=Array.from({length:4},()=>actor(scene,true))
 const diamond=new T.OctahedronGeometry()
 const gems=[0,1,2].map(()=>mesh(scene,diamond,0xffeb60,0,0,0,.54,.94,.54))
@@ -53,7 +55,11 @@ function map(g,a){
     }
   }
   function dot(p,c,r){ctx.fillStyle=c;ctx.beginPath();ctx.arc(p.x,p.z,r,0,7);ctx.fill()}
-  dot(gate,'#74ffcc',1.5)
+  if(g.relics.every(r=>r.got)){
+    ctx.strokeStyle='#7affe0';ctx.lineWidth=.42
+    ctx.setLineDash([1,1]);ctx.beginPath();ctx.moveTo(g.p.x,g.p.z);ctx.lineTo(0,20);ctx.stroke();ctx.setLineDash([])
+    dot(gate,'#74ffcc',2+.45*Math.sin(t*6))
+  }else dot(gate,'#74ffcc',1.5)
   for(const e of g.guards)dot(e,colors[e.state],.94)
   for(const p of g.relics)if(!p.got)dot(p,'#ffde29',1.18)
   dot(g.p,'white',1.1)
@@ -65,7 +71,8 @@ const follow=new T.Vector3(),escape=new T.Vector3()
 export function draw(g,a,walk,dt,title,film,still=false){
   t+=dt
   const shot=film?.shot,win=film?.kind==='victory',opening=film?.kind==='intro'
-  const p=g.p,y=height(p),light=(g.time/180)*(1-(shot?.cover||0))
+  const p=g.p,y=height(p),light=(g.time/180)*(1-g.phase*.19)*(1-(shot?.cover||0))
+  guidance(g,t,!film&&!title)
   animate(t,g,light)
   arch.visible=win||!!shot?.gate
   const cast=Math.min(1,Math.max(0,(g.mirror-6.34)*4))
@@ -91,11 +98,14 @@ export function draw(g,a,walk,dt,title,film,still=false){
     const m=markers[i]
     m.position.set(e.x,height(e)+3.42,e.z);m.material.color.set(colors[e.state])
     const chase=e.state==='chase'
-    m.scale.y=chase?.58+.14*Math.sin(t*12):.29
-    m.visible=!title&&!film&&e.state!=='patrol'&&e.state!=='return'
+    if(e.alert)m.material.color.set(0xffbb12)
+    m.scale.y=chase?.58+.14*Math.sin(t*12):.25+e.alert*.55
+    m.visible=!title&&!film&&(e.alert>0||e.state!=='patrol'&&e.state!=='return')
   })
   const e=target(g,a)
   lock.visible=!!e&&!film&&!title&&g.mirror<=0
+  lock.material.color.set(ready(g)?0xffeb52:0x999da9)
+  arrow.material.color.copy(lock.material.color)
   if(e)lock.position.set(e.x,height(e)+.24,e.z)
   arrow.visible=!title&&!film
   arrow.position.set(p.x+Math.sin(a)*1.25,y+.92,p.z+Math.cos(a)*1.25)
@@ -132,8 +142,8 @@ export function draw(g,a,walk,dt,title,film,still=false){
     camera.lookAt(narrow?0:-Math.min(10,5.42*camera.aspect),narrow?6.3:6.25,0)
   }else{
     const d=camera.aspect<.8?1.25:1
-    follow.set(p.x,y+10*d,p.z+8*d)
-    camera.position.lerp(follow,resetCamera||still?1:1-Math.exp(-dt*10))
+    follow.set(p.x+.54*Math.sin(a),y+10*d,p.z+8*d+.54*Math.cos(a))
+    camera.position.lerp(follow,resetCamera||still?1:1-Math.exp(-dt*8))
     camera.rotation.set(-.806,0,0)
     map(g,a)
   }
