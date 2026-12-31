@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {stone,contact,lake} from './materials.js'
 import {height,pillars,stairs} from './game.js'
 const box=new T.BoxGeometry(), cyl=new T.CylinderGeometry(.5,.5,1,8)
 export function mesh(parent,geo,color,x,y,z,w,h,d,lit=true){
@@ -7,23 +8,29 @@ export function mesh(parent,geo,color,x,y,z,w,h,d,lit=true){
   return m
 }
 export function world(scene){
-  const canvas=document.createElement('canvas')
-  canvas.width=canvas.height=128
-  const ctx=canvas.getContext('2d')
-  ctx.fillStyle='#faf1df';ctx.fillRect(0,0,128,128)
-  for(let i=0;i<2500;i++){
-    ctx.fillStyle='rgba(105,62,42,.085)'
-    ctx.fillRect(Math.random()*128,Math.random()*128,Math.random()*7,1.4)
+  const dome=new T.SphereGeometry(.5,20,12,0,Math.PI*2,0,Math.PI/2)
+  const spike=new T.ConeGeometry(.5,1,8)
+  const petal=new T.OctahedronGeometry(.5)
+  const flute=new T.CylinderGeometry(.39,.5,1,12)
+  // A cusped arch with a scalloped intrados and a raised border.
+  function arch(inset){
+    const shape=new T.Shape()
+    shape.moveTo(-1.7,1.96);shape.lineTo(-1.7,0)
+    for(let k=0;k<=80;k++){
+      const a=k*Math.PI/80,r=1.57-inset+.12*Math.abs(Math.sin(9*a))
+      shape.lineTo(-Math.cos(a)*r,Math.sin(a)*r)
+    }
+    shape.lineTo(1.7,0);shape.lineTo(1.7,1.96);shape.closePath()
+    return new T.ExtrudeGeometry(shape,{depth:1,bevelEnabled:false})
   }
-  ctx.strokeStyle='#ac8064';ctx.lineWidth=3;ctx.strokeRect(0,0,128,128)
-  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace
+  const archway=arch(.09),border=arch(0)
   const batches=new Map(), dummy=new T.Object3D()
-  function block(x,y,z,w,h,d,c=0xe4a572,geo=box,rot=0){
+  function block(x,y,z,w,h,d,c=0xe5af82,geo=box,rot=0){
     if(!batches.has(geo))batches.set(geo,[])
     dummy.position.set(x,y,z);dummy.scale.set(w,h,d);dummy.rotation.y=rot;dummy.updateMatrix()
     batches.get(geo).push([dummy.matrix.clone(),new T.Color(c).multiplyScalar(.83+Math.random()*.2)])
   }
-  const red=0xa95536,gold=0xffca78
+  const red=0xad6044,gold=0xffcf8b
   for(let side=0;side<4;side++){
     const a=side*Math.PI/2,s=Math.sin(a),c=Math.cos(a)
     function row(x,y,z,w,h,d,color,geo){block(x*c+z*s,y,z*c-x*s,w,h,d,color,geo,a)}
@@ -37,7 +44,19 @@ export function world(scene){
           const z=r+(j+.5)/n,y=height({x,z})
           const width=Math.abs(x)===r?.5:1
           row(x* (Math.abs(x)===r?1-.25/r:1),(y-1)/2,z,width,y+1,1/n)
-          if(ramp)row(x,y+.004,z-.14,1,.012,.05,0x995532)
+          if(ramp){
+            row(x,y-.032,z-.169,1,.054,.037,0xffcd8d)
+            row(x,y+.002,z+.143,1,.007,.046,0x935338)
+          }
+          if(!ramp&&r===edge){
+            row(x,y-.18,z-.52,width,.14,.11,gold)
+            row(x,y-1,z-.51,width*.47,.76,.12,red,petal)
+            row(x,y-1,z-.56,width*.29,.49,.1,gold,petal)
+          }
+          if(!ramp&&r===4){
+            row(x,.012,z-.4,width,.04,.15,0x397b71)
+            row(x,.014,z-.39,width*.58,.035,.14,gold,petal)
+          }
         }
       }
       const y=height({x:r,z:r+.5})
@@ -46,9 +65,10 @@ export function world(scene){
     if(side===0){
       row(0,1,32,88,4,20,red)
       for(let x=-21;x<=21;x+=3)row(x,3.65,22.35,2.9,.8,.7,gold)
+      for(let x=-4;x<=4;x++)row(x,3.68,25,1,.64,6)
       for(const x of [-2,2]){
-        row(x,5,21.95,.6,2,.6,red,cyl)
-        row(x,6,21.95,.8,.25,.8,gold)
+        row(x,5.45,23,.82,3,.82,red,flute)
+        for(const h of [4.15,4.45,6.45,6.7])row(x,h,23,1,.17,1,gold)
       }
       continue
     }
@@ -57,80 +77,65 @@ export function world(scene){
       row(i,6.65,22.5,.78,4.9,.85)
       for(const h of [4.96,5.3,8.6,9.1])row(i,h,22.5,1.12,.22,1.15,gold)
       if(i===20)continue
-      for(let k=0;k<12;k++){
-        const x=(k+.5)/3-2,h=1.8-Math.sqrt(Math.max(0,3.24-x*x))
-        row(i+2+x,9.45-h/2,22.5,.34,h+.5,.85,red)
-      }
+      row(i,6.9,22,.48,2.3,.28,red,flute)
+      for(const h of [5.6,8.2])row(i,h,21.97,.62,.26,.43,gold)
+      row(i+2,7.76,22.07,1,1,.89,red,archway)
+      row(i+2,7.76,21.98,1,1,.08,gold,border)
+      row(i+2,9.52,21.91,.35,.4,.23,red,petal)
+      for(let j=0;j<8;j++)row(i+j*.5,10.35,21.89,.33,.34,.28,gold,petal)
     }
     row(0,9.9,22.5,46,.5,1.65,gold)
     row(0,10.35,22.5,46,.45,1.1,red)
     for(let i=-22;i<=22;i++)row(i,10.8,22.5,.52,.62,.62)
     for(const i of [-21,0,21]){
-      row(i,11.6,22.5,3.1,2.2,3.1,red)
+      for(const dx of [-1.25,1.25]) for(const dz of [-1.25,1.25])
+        row(i+dx,11.56,22.5+dz,.44,2.45,.44,gold,flute)
+      row(i,12.52,22.5,3.6,.32,3.6,red)
       row(i,12.8,22.5,4,.35,4,gold)
-      row(i,13,22.5,3.7,3.8,3.7,red,new T.SphereGeometry(.5,10,6))
-      row(i,15,22.5,.35,1.5,.35,gold,cyl)
+      row(i,13,22.5,3.7,3.8,3.7,red,dome)
+      row(i,15.4,22.5,.58,1.6,.58,gold,spike)
+      row(i,14.87,22.5,.96,.27,.96,gold,cyl)
     }
-    for(let i=-36;i<36;i+=3)row(i,0,35+Math.random()*10,8,14+Math.random()*14,8,0x975841)
+    for(let i=-36;i<36;i+=3)row(i,0,35+Math.random()*10,8,10+Math.random()*20,8,0x975841,spike)
   }
   for(const p of pillars){
     const {x,z}=p,y=height(p)
-    block(x,y+1.45,z,.94,2.9,.94,red,cyl)
+    contact(scene,x,y,z,3.5)
+    // Sand and chips gather at the plinths, clear of the stair runs.
+    for(let k=0;k<24;k++){
+      const a=Math.random()*Math.PI*2,r=.53+Math.random()*.67
+      const w=.04+Math.random()**3*.32
+      block(x+Math.sin(a)*r,y+.01,z+Math.cos(a)*r,w,w*.41,w*.65,k%4?gold:red,petal,a)
+    }
+    block(x,y+1.45,z,.97,2.9,.97,red,flute)
+    for(let i=0;i<12;i++){
+      const a=i*Math.PI/6
+      const dx=Math.sin(a),dz=Math.cos(a)
+      block(x+dx*.42,y+1.48,z+dz*.42,.095,1.54,.1,gold,cyl,a)
+      block(x+dx*.44,y+1.5,z+dz*.44,.22,.68,.22,gold,petal,a)
+      block(x+dx*.51,y+2.51,z+dz*.51,.3,.67,.32,red,petal,a)
+    }
     for(const [h,w] of [[.15,1.45],[.4,1.18],[.72,1],[2.3,1],[2.58,1.2],[2.86,1.52],[3.12,1.26]])
       block(x,y+h,z,w,.21,w,gold)
-    block(x,y+3.48,z,.85,.78,.85,red,cyl)
+    block(x,y+3.29,z,1.18,1.35,1.18,red,dome)
+    block(x,y+4,z,.34,.68,.34,gold,spike)
   }
   for(const [geo,items] of batches){
-    const m=new T.InstancedMesh(geo,new T.MeshLambertMaterial({map}),items.length)
+    const m=new T.InstancedMesh(geo,stone,items.length)
     items.forEach(([matrix,color],i)=>{m.setMatrixAt(i,matrix);m.setColorAt(i,color)})
+    m.castShadow=m.receiveShadow=true
     scene.add(m)
   }
-  mesh(scene,box,0x18c1bf,0,-.35,0,8,.3,8,false)
-  const lines=new T.InstancedMesh(box,new T.MeshBasicMaterial({color:0x86ede0}),65)
-  for(let i=0;i<65;i++){
-    dummy.position.set(Math.random()*7.2-3.6,-.185,Math.random()*7.6-3.8)
-    dummy.scale.set(.12+Math.random()*.45,.01,.032)
-    dummy.rotation.y=0
-    dummy.updateMatrix()
-    lines.setMatrixAt(i,dummy.matrix)
-  }
-  scene.add(lines)
-  return t=>{lines.position.x=.12*Math.sin(t*1.7)}
+  return lake(scene)
 }
 
-export function actor(scene,guard){
-  const root=new T.Group(),body=new T.Group()
-  scene.add(root);root.add(body)
-  const dark=guard?0x364345:0x162137,cloth=guard?0x72817b:0xa32325,gold=0xffbb49
-  const part=(geo,c,...args)=>mesh(body,geo,c,...args)
-  part(guard?box:cyl,dark,0,.98,0,.75,.85,.52)
-  part(cyl,gold,0,.78,0,.83,.13,.64)
-  part(new T.DodecahedronGeometry(.5),cloth,0,1.58,0,.78,.85,.76)
-  part(box,0x131a22,0,1.57,.29,.45,.28,.14)
-  part(box,guard?0xff4422:gold,0,1.61,.38,.36,.065,.04,false)
-  part(cyl,gold,0,1.34,0,.91,.14,.69)
-  if(guard)part(cyl,gold,0,1.95,0,.75,.2,.7)
-  else {
-    part(new T.CylinderGeometry(.37,.64,1.15,9),cloth,0,.84,-.28,1,1,.54).rotation.x=.3
-    part(new T.OctahedronGeometry(),gold,0,1,-.57,.15,.24,.08)
+// Reveal the crossbeam only from inside the well to keep the follow camera clear.
+export function gateArch(scene){
+  const gate=new T.Group()
+  scene.add(gate)
+  for(const [y,w,h,color] of [[6.92,5,.45,0xbb5b31],[7.23,5.6,.25,0xffcc74],[7.54,4.8,.4,0xbc6737]]){
+    mesh(gate,box,color,0,y,23,w,h,1.22)
   }
-  const limbs=[]
-  for(const sign of [-1,1]){
-    limbs.push(part(box,dark,.2*sign,.38,0,.28,.76,.32))
-    limbs.push(part(guard?box:cyl,cloth,.49*sign,1,0,.28,.68,.34))
-    if(guard)part(box,cloth,.52*sign,1.32,0,.48,.4,.62)
-  }
-  const shadow=mesh(root,cyl,0x321918,0,.04,0,1.35,.02,1,false)
-  shadow.material.transparent=true;shadow.material.opacity=.35
-  body.scale.setScalar(guard?1.27:1)
-  let phase=0
-  return (p,a,walk,dt)=>{
-    root.position.set(p.x,height(p),p.z)
-    body.rotation.y=a
-    if(walk)phase+=dt*11
-    const swing=walk?Math.sin(phase):0
-    body.position.y=Math.abs(swing)*.09
-    limbs.forEach((m,i)=>{m.rotation.x=swing*(i===0||i===3?.55:-.55)})
-    if(guard)for(const m of body.children)m.material.color.set(p.state==='frozen'?0x77ffff:(m.userData.original??=m.material.color.getHex()))
-  }
+  mesh(gate,new T.TorusGeometry(.54,.09,6,32),0xffc764,0,7.49,22.26,1,1,1)
+  return gate
 }
